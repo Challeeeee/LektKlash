@@ -638,7 +638,7 @@ const MISSIONS = {
       },
       {
         id:'sven', name:'Sven', tag:'Dialekt — Landsbygd 🏔️',
-        pos:{x:-15,z:8}, skinColor:0xdbb896, bodyColor:0x8B4513, hatColor:0x5D4037, type:'dialektdalen',
+        pos:{x:-7,z:10}, skinColor:0xdbb896, bodyColor:0x8B4513, hatColor:0x5D4037, type:'dialektdalen',
         dialogs:[{
           text:'Ha du hört att dom ska lägga ner lanthandeln? De\' e\' la\' förskräcklit!',
           options:[
@@ -732,7 +732,7 @@ const MISSIONS = {
     npcs:[
       {
         id:'mormor', name:'Mormor', tag:'Kronolekt — Äldre generation 🏠',
-        pos:{x:-4,z:-3}, skinColor:0xf0d5b8, bodyColor:0xFFB74D, hatColor:0xe0e0e0, type:'hemma',
+        pos:{x:-3.5,z:4}, skinColor:0xf0d5b8, bodyColor:0xFFB74D, hatColor:0xe0e0e0, type:'hemma',
         dialogs:[
           {
             text:'Åh, där e du ju! Kom hit å ge mormor en kram. Vill du ha lite av mormors köttbullar?',
@@ -748,7 +748,7 @@ const MISSIONS = {
       },
       {
         id:'syskon', name:'Syskonet', tag:'Ungdomsslang 🔥',
-        pos:{x:4,z:-3}, skinColor:0xe8c39e, bodyColor:0xff1493, hatColor:0x39ff14, type:'hemma_slang',
+        pos:{x:3.5,z:4}, skinColor:0xe8c39e, bodyColor:0xff1493, hatColor:0x39ff14, type:'hemma_slang',
         dialogs:[
           {
             text:'Psst! Har du sett den nya serien på Netflix? Den e helt sjuk bror.',
@@ -764,7 +764,7 @@ const MISSIONS = {
       },
       {
         id:'mamma', name:'Mamma', tag:'Hemspråk 🏠',
-        pos:{x:-4,z:3}, skinColor:0xf0d0b0, bodyColor:0xd84315, hatColor:0x8D6E63, type:'hemma',
+        pos:{x:-4,z:2}, skinColor:0xf0d0b0, bodyColor:0xd84315, hatColor:0x8D6E63, type:'hemma',
         dialogs:[
           {
             text:'Kan du duka klart, älskling? Pappas chef kommer snart.',
@@ -780,7 +780,7 @@ const MISSIONS = {
       },
       {
         id:'chef', name:'Pappas chef', tag:'Formellt/Jobb 💼',
-        pos:{x:4,z:3}, skinColor:0xf5d6c3, bodyColor:0x37474f, hatColor:0x455a64, type:'kontorskuben',
+        pos:{x:4,z:2}, skinColor:0xf5d6c3, bodyColor:0x37474f, hatColor:0x455a64, type:'kontorskuben',
         dialogs:[
           {
             text:'Trevligt att träffas! Din pappa berättar mycket gott om dig. Vad har du för framtidsplaner?',
@@ -1110,15 +1110,17 @@ function buildDialektdalen() {
   // Red barn
   addBuilding([
     {x:-14, y:2, z:12, w:5, h:4, d:4, color:0xcc2200},
-    {x:-14, y:4.5, z:12, w:5, h:1.5, d:3, color:0x654321},
-    {x:-14, y:5.5, z:12, w:4, h:0.8, d:2, color:0x654321},
+    {x:-14, y:4.3, z:12, w:5.6, h:0.4, d:4.6, color:0x654321},
+    {x:-14, y:4.9, z:12, w:5.0, h:0.6, d:3.4, color:0x654321},
+    {x:-14, y:5.5, z:12, w:4.0, h:0.6, d:2.0, color:0x654321},
     {x:-11.4, y:1, z:12, w:0.2, h:2.5, d:1.5, color:0x8B4513}
   ]);
   // Stone cottage
   addBuilding([
     {x:-8, y:1.25, z:15, w:3, h:2.5, d:3, color:0x9E9E9E},
-    {x:-8, y:2.8, z:15, w:3, h:1, d:2.5, color:0x2E7D32},
-    {x:-8, y:3.5, z:15, w:2, h:0.5, d:1.5, color:0x2E7D32}
+    {x:-8, y:2.65, z:15, w:3.6, h:0.4, d:3.6, color:0x2E7D32},
+    {x:-8, y:3.1, z:15, w:3.0, h:0.5, d:2.5, color:0x2E7D32},
+    {x:-8, y:3.55, z:15, w:2.2, h:0.5, d:1.5, color:0x2E7D32}
   ]);
   // Maypole (midsommarstång)
   addBuilding([
@@ -1181,8 +1183,9 @@ function buildHemma() {
   // Cozy house
   addBuilding([
     {x:0, y:1.5, z:0, w:4, h:3, d:3.5, color:0xFFF176},
-    {x:0, y:3.3, z:0, w:4, h:1, d:2.5, color:0xd84315},
-    {x:0, y:3.9, z:0, w:3, h:0.5, d:1.5, color:0xd84315},
+    {x:0, y:3.1, z:0, w:4.6, h:0.4, d:4.2, color:0xd84315},
+    {x:0, y:3.6, z:0, w:4.0, h:0.5, d:3.0, color:0xd84315},
+    {x:0, y:4.1, z:0, w:3.0, h:0.5, d:1.8, color:0xd84315},
     // Door
     {x:0, y:0.8, z:1.76, w:0.8, h:1.6, d:0.1, color:0x8D6E63},
     // Windows
@@ -1683,13 +1686,18 @@ function openDialog(npc) {
   // Build options
   const optionsEl = document.getElementById('dialog-options');
   optionsEl.innerHTML = '';
-  dialog.options.forEach((opt, i) => {
+  const displayOptions = dialog.options.map((opt, i) => ({...opt, _origIdx: i}));
+  for (let i = displayOptions.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [displayOptions[i], displayOptions[j]] = [displayOptions[j], displayOptions[i]];
+  }
+  displayOptions.forEach((opt) => {
     const btn = document.createElement('button');
     btn.className = 'dialog-option';
     btn.innerHTML = opt.text + '<span class="lekt-indicator">' + LEKT_NAMES[opt.lekt] + '</span>';
     btn.style.borderLeftColor = '#' + LEKT_COLORS[opt.lekt].toString(16).padStart(6, '0');
     btn.style.borderLeftWidth = '6px';
-    btn.onclick = () => selectDialogOption(i);
+    btn.onclick = () => selectDialogOption(opt._origIdx);
     optionsEl.appendChild(btn);
   });
 
