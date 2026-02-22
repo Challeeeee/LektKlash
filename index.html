@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LEKTKLASH — Där språk krockar</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#111;font-family:'Press Start 2P',monospace}
+#gameCanvas{display:block;width:100vw;height:100vh}
+
+/* CRT / Scanline overlay */
+#scanlines{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1000;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.08) 2px,rgba(0,0,0,0.08) 4px)}
+#vignette{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999;
+  background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,0.4) 100%)}
+
+/* Shared overlay styles */
+.overlay{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;z-index:100}
+.overlay.hidden{display:none}
+
+/* Title Screen */
+#title-screen{background:rgba(0,0,0,0.92);flex-direction:column;gap:20px;z-index:200}
+#title-screen h1{font-size:clamp(24px,5vw,52px);color:#FFD700;text-shadow:4px 4px 0 #B8860B,0 0 20px rgba(255,215,0,0.5);
+  letter-spacing:4px;animation:glitch 3s infinite}
+#title-screen h2{font-size:clamp(10px,2vw,16px);color:#aaa;margin-top:-10px}
+.title-btn{font-family:'Press Start 2P',monospace;font-size:clamp(10px,1.5vw,14px);padding:16px 32px;margin:8px;
+  border:4px solid;cursor:pointer;transition:all .15s;text-transform:uppercase;background:transparent}
+.title-btn:hover{transform:scale(1.05)}
+.title-btn.primary{color:#FFD700;border-color:#FFD700}
+.title-btn.primary:hover{background:#FFD700;color:#111}
+.title-btn.secondary{color:#888;border-color:#888}
+.title-btn.secondary:hover{background:#888;color:#111}
+@keyframes glitch{0%,90%,100%{opacity:1;transform:translate(0)}92%{transform:translate(-2px,1px)}94%{transform:translate(2px,-1px)}96%{opacity:0.8;transform:translate(-1px,-2px)}98%{transform:translate(1px,2px)}}
+
+/* Info Screen */
+#info-screen{background:rgba(0,0,0,0.95);z-index:210;padding:40px}
+#info-screen .info-box{max-width:700px;border:4px solid #FFD700;padding:30px;background:#1a1a1a;color:#ccc;
+  font-size:11px;line-height:2.2;max-height:80vh;overflow-y:auto}
+#info-screen .info-box h3{color:#FFD700;margin-bottom:16px;font-size:14px}
+#info-screen .info-box p{margin-bottom:12px}
+
+/* HUD */
+#game-hud{position:fixed;top:0;left:0;width:100%;padding:16px 24px;display:flex;justify-content:space-between;
+  align-items:flex-start;z-index:50;pointer-events:none}
+#game-hud.hidden{display:none}
+#hearts{display:flex;gap:4px}
+.heart{width:28px;height:28px;font-size:20px;line-height:28px;transition:all .3s}
+.heart.lost{opacity:0.2;transform:scale(0.8)}
+#score{color:#FFD700;font-size:12px;text-shadow:2px 2px 0 #000}
+#district-name{position:fixed;top:18px;left:50%;transform:translateX(-50%);color:#FFD700;font-size:13px;
+  text-shadow:2px 2px 0 #000,0 0 8px rgba(255,215,0,0.3);z-index:50;opacity:0;transition:opacity 0.6s;pointer-events:none}
+#district-name.visible{opacity:1}
+#mission-hint{position:fixed;top:44px;left:50%;transform:translateX(-50%);color:#aaa;font-size:8px;
+  text-shadow:1px 1px 0 #000;z-index:50;opacity:0;transition:opacity .5s;pointer-events:none}
+#mission-hint.visible{opacity:1}
+
+/* Lekt Switcher */
+#lekt-switcher{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:50;display:flex;gap:6px;
+  background:rgba(0,0,0,0.8);border:3px solid #555;padding:8px 12px;border-radius:4px}
+#lekt-switcher.hidden{display:none}
+.lekt-btn{width:52px;height:52px;border:3px solid #444;background:#222;color:#fff;font-size:20px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;position:relative;font-family:'Press Start 2P',monospace}
+.lekt-btn:hover{border-color:#888;transform:scale(1.1)}
+.lekt-btn.active{border-color:#FFD700;background:#333;box-shadow:0 0 10px rgba(255,215,0,0.4)}
+.lekt-label{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:6px;color:#888;
+  white-space:nowrap;pointer-events:none}
+
+/* Interaction Prompt */
+#interaction-prompt{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:49;
+  color:#FFD700;font-size:10px;text-shadow:2px 2px 0 #000;opacity:0;transition:opacity .3s;pointer-events:none}
+#interaction-prompt.visible{opacity:1}
+
+/* Dialog Box */
+#dialog-box{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:110;width:min(90vw,640px);
+  background:#1a1a2e;border:4px solid #FFD700;box-shadow:8px 8px 0 rgba(0,0,0,0.5),inset 0 0 30px rgba(0,0,0,0.3);padding:0}
+#dialog-box.hidden{display:none}
+#dialog-header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:2px solid #333;background:#111}
+#npc-portrait{width:48px;height:48px;border:2px solid #FFD700;image-rendering:pixelated}
+#npc-name{color:#FFD700;font-size:10px}
+#npc-lekt-tag{color:#888;font-size:8px;margin-top:4px}
+#dialog-text{padding:16px;color:#ddd;font-size:10px;line-height:2.2;min-height:60px}
+#dialog-options{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+.dialog-option{font-family:'Press Start 2P',monospace;font-size:9px;padding:12px 16px;border:3px solid #444;
+  background:#222;color:#ccc;cursor:pointer;text-align:left;line-height:1.8;transition:all .15s}
+.dialog-option:hover{border-color:#FFD700;background:#2a2a3e;transform:translateX(4px)}
+.dialog-option .lekt-indicator{font-size:7px;color:#888;display:block;margin-top:4px}
+
+/* Dialog Response */
+#dialog-response{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:115;width:min(90vw,500px);
+  background:#1a1a2e;border:4px solid;padding:20px;text-align:center}
+#dialog-response.hidden{display:none}
+#dialog-response.correct{border-color:#4CAF50;color:#4CAF50}
+#dialog-response.wrong{border-color:#f44336;color:#f44336}
+#response-text{font-size:9px;line-height:2;margin-bottom:16px}
+#response-continue{font-family:'Press Start 2P',monospace;font-size:9px;padding:10px 20px;border:3px solid;
+  background:transparent;cursor:pointer;transition:all .15s}
+#response-continue:hover{transform:scale(1.05)}
+
+/* District Transition */
+#district-transition{background:#000;z-index:150;flex-direction:column;gap:12px;opacity:0;transition:opacity .4s}
+#district-transition.visible{opacity:1}
+#district-transition.hidden{display:none;opacity:0}
+#transition-text{color:#FFD700;font-size:clamp(12px,3vw,24px);text-shadow:3px 3px 0 #B8860B}
+#transition-sub{color:#888;font-size:clamp(8px,1.5vw,12px)}
+
+/* Pause / Lektopedia */
+#pause-menu{background:rgba(0,0,0,0.92);z-index:160;flex-direction:column;gap:16px}
+#pause-menu.hidden{display:none}
+#pause-menu h2{color:#FFD700;font-size:18px}
+.pause-btn{font-family:'Press Start 2P',monospace;font-size:11px;padding:14px 28px;border:3px solid #FFD700;
+  background:transparent;color:#FFD700;cursor:pointer;transition:all .15s}
+.pause-btn:hover{background:#FFD700;color:#111}
+
+#lektopedia{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:170;width:min(90vw,700px);
+  max-height:80vh;background:#1a1a2e;border:4px solid #FFD700;padding:20px;overflow-y:auto}
+#lektopedia.hidden{display:none}
+#lektopedia h3{color:#FFD700;font-size:14px;margin-bottom:16px;text-align:center}
+.lektopedia-entry{border:2px solid #333;padding:12px;margin-bottom:8px;background:#111}
+.lektopedia-entry.locked{opacity:0.4}
+.lektopedia-entry .term{color:#FFD700;font-size:10px;margin-bottom:6px}
+.lektopedia-entry .definition{color:#aaa;font-size:8px;line-height:2}
+.lektopedia-close{font-family:'Press Start 2P',monospace;font-size:10px;padding:10px 20px;border:3px solid #FFD700;
+  background:transparent;color:#FFD700;cursor:pointer;margin-top:12px;display:block;margin-left:auto;margin-right:auto}
+
+/* Word Particles */
+.word-particle{position:fixed;z-index:48;font-size:8px;color:#FFD700;pointer-events:none;
+  text-shadow:1px 1px 0 #000;animation:floatUp 1.5s forwards}
+@keyframes floatUp{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-60px)}}
+
+/* Death Screen — Dark Souls style */
+#death-screen{position:fixed;top:0;left:0;width:100%;height:100%;z-index:180;pointer-events:none;opacity:0}
+#death-screen.active{pointer-events:all;opacity:1}
+#death-screen .death-bg{position:absolute;top:0;left:0;width:100%;height:100%;
+  background:radial-gradient(ellipse at center,rgba(40,0,0,0.85) 0%,rgba(0,0,0,0.97) 70%);
+  animation:deathBgIn 1.2s ease-out forwards}
+#death-screen .death-text{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);
+  color:#8b0000;font-size:clamp(18px,4.5vw,42px);text-align:center;white-space:nowrap;
+  text-shadow:0 0 40px rgba(139,0,0,0.6),0 0 80px rgba(139,0,0,0.3),0 4px 0 #2a0000;
+  opacity:0;animation:deathTextIn 2s 0.6s ease-out forwards}
+#death-screen .death-sub{position:absolute;top:55%;left:50%;transform:translate(-50%,-50%);
+  color:#aa4444;font-size:clamp(8px,1.5vw,13px);text-align:center;
+  text-shadow:0 0 15px rgba(139,0,0,0.4);
+  opacity:0;animation:deathSubIn 1.5s 2.2s ease-out forwards}
+#death-screen .death-retry{position:absolute;top:68%;left:50%;transform:translateX(-50%);
+  font-family:'Press Start 2P',monospace;font-size:clamp(9px,1.3vw,12px);padding:14px 32px;
+  border:3px solid #8b0000;background:transparent;color:#aa4444;cursor:pointer;
+  text-shadow:0 0 10px rgba(139,0,0,0.5);
+  opacity:0;animation:deathSubIn 1s 3s ease-out forwards;transition:all .2s}
+#death-screen .death-retry:hover{background:#8b0000;color:#fff;border-color:#cc0000;
+  text-shadow:0 0 15px rgba(255,0,0,0.5);transform:translateX(-50%) scale(1.05)}
+@keyframes deathBgIn{0%{opacity:0}100%{opacity:1}}
+@keyframes deathTextIn{
+  0%{opacity:0;letter-spacing:clamp(8px,2vw,25px);transform:translate(-50%,-50%) scale(0.85)}
+  60%{opacity:1}
+  100%{opacity:1;letter-spacing:clamp(3px,0.8vw,8px);transform:translate(-50%,-50%) scale(1)}}
+@keyframes deathSubIn{0%{opacity:0}100%{opacity:0.9}}
+
+/* End Screen */
+#end-screen{background:rgba(0,0,0,0.95);z-index:200;flex-direction:column;gap:16px;padding:30px;text-align:center}
+#end-screen.hidden{display:none}
+#end-screen h2{color:#FFD700;font-size:clamp(16px,3vw,28px)}
+#end-screen .final-score{color:#fff;font-size:14px;margin:8px 0}
+#end-screen .film-connection{color:#aaa;font-size:9px;line-height:2.2;max-width:600px;margin:12px auto;
+  border:2px solid #555;padding:16px}
+
+/* Mobile Controls */
+#mobile-controls{display:none}
+@media(max-width:768px){
+  #mobile-controls{display:block;position:fixed;bottom:90px;left:20px;z-index:50}
+  .mobile-dpad{display:grid;grid-template-columns:44px 44px 44px;grid-template-rows:44px 44px 44px;gap:2px}
+  .dpad-btn{background:rgba(255,255,255,0.15);border:2px solid rgba(255,255,255,0.3);color:#fff;
+    font-size:16px;display:flex;align-items:center;justify-content:center;border-radius:4px;
+    -webkit-user-select:none;user-select:none}
+  .dpad-btn:active{background:rgba(255,255,255,0.35)}
+  .dpad-center{background:transparent;border:none}
+}
+</style>
+</head>
+<body>
+
+<!-- Scanlines & Vignette -->
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<!-- Title Screen -->
+<div id="title-screen" class="overlay">
+  <h1>LEKTKLASH</h1>
+  <h2>Där språk krockar</h2>
+  <div style="margin-top:20px">
+    <button class="title-btn primary" onclick="startGame()">STARTA SPELET</button>
+    <button class="title-btn secondary" onclick="showInfo()">VAD ÄR DET HÄR?</button>
+  </div>
+</div>
+
+<!-- Info Screen -->
+<div id="info-screen" class="overlay hidden">
+  <div class="info-box">
+    <h3>VAD ÄR LEKTKLASH?</h3>
+    <p>LEKTKLASH är ett spel om hur vi ALLA byter språkstil hela tiden — med kompisar, familjen, lärare och chefer.</p>
+    <p>I lingvistiken kallas det KODVÄXLING. Du pratar inte likadant med din mormor som med dina polare, eller hur?</p>
+    <p>I det här spelet utforskar du Språkstad — en stad med fem områden som vart och ett har sin egen språkstil (lekt). Din uppgift: anpassa ditt språk till varje situation!</p>
+    <p>Begrepp du kommer lära dig: sociolekt, dialekt, kronolekt, idiolekt, kodväxling, register, och språklig makt.</p>
+    <p style="color:#FFD700;margin-top:16px">Koppling till filmprojektet: Tänk på de språkkrockar du upplever i spelet. Vilka situationer och lekter vill DU visa i din film?</p>
+    <button class="title-btn secondary" onclick="hideInfo()" style="margin-top:16px">TILLBAKA</button>
+  </div>
+</div>
+
+<!-- Game HUD -->
+<div id="game-hud" class="hidden">
+  <div id="hearts"></div>
+  <div id="score">POÄNG: 0</div>
+</div>
+<div id="district-name"></div>
+<div id="mission-hint"></div>
+
+<!-- Lekt Switcher -->
+<div id="lekt-switcher" class="hidden">
+  <button class="lekt-btn active" data-lekt="0" onclick="switchLekt(0)">🎩<span class="lekt-label">FINT</span></button>
+  <button class="lekt-btn" data-lekt="1" onclick="switchLekt(1)">🔥<span class="lekt-label">SLANG</span></button>
+  <button class="lekt-btn" data-lekt="2" onclick="switchLekt(2)">🏔️<span class="lekt-label">DIALEKT</span></button>
+  <button class="lekt-btn" data-lekt="3" onclick="switchLekt(3)">💼<span class="lekt-label">JOBB</span></button>
+  <button class="lekt-btn" data-lekt="4" onclick="switchLekt(4)">🏠<span class="lekt-label">HEM</span></button>
+</div>
+
+<!-- Interaction Prompt -->
+<div id="interaction-prompt">Tryck E för att prata</div>
+
+<!-- Dialog Box -->
+<div id="dialog-box" class="hidden">
+  <div id="dialog-header">
+    <canvas id="npc-portrait" width="48" height="48"></canvas>
+    <div><div id="npc-name"></div><div id="npc-lekt-tag"></div></div>
+  </div>
+  <div id="dialog-text"></div>
+  <div id="dialog-options"></div>
+</div>
+
+<!-- Dialog Response -->
+<div id="dialog-response" class="hidden">
+  <div id="response-text"></div>
+  <button id="response-continue" onclick="closeResponse()">FORTSÄTT</button>
+</div>
+
+<!-- District Transition -->
+<div id="district-transition" class="overlay hidden">
+  <div id="transition-text"></div>
+  <div id="transition-sub"></div>
+</div>
+
+<!-- Pause Menu -->
+<div id="pause-menu" class="overlay hidden">
+  <h2>PAUS</h2>
+  <button class="pause-btn" onclick="resumeGame()">FORTSÄTT SPELA</button>
+  <button class="pause-btn" onclick="showLektopedia()">LEKTOPEDIA</button>
+  <button class="pause-btn" onclick="quitToTitle()">AVSLUTA</button>
+</div>
+
+<!-- Lektopedia -->
+<div id="lektopedia" class="hidden"></div>
+
+<!-- Death Screen -->
+<div id="death-screen">
+  <div class="death-bg"></div>
+  <div class="death-text"></div>
+  <div class="death-sub"></div>
+  <button class="death-retry" onclick="dismissDeathScreen()">FÖRSÖK IGEN</button>
+</div>
+
+<!-- End Screen -->
+<div id="end-screen" class="overlay hidden">
+  <h2>GRATTIS, KODVÄXLARE!</h2>
+  <div class="final-score"></div>
+  <div id="unlocked-count"></div>
+  <div class="film-connection">
+    <p style="color:#FFD700;margin-bottom:8px">KOPPLING TILL FILMPROJEKTET:</p>
+    <p>Tänk på de krockar du upplevde i spelet. Vilka platser och lekter vill DU visa i din film? Hur kan du fånga kodväxling på kamera?</p>
+  </div>
+  <button class="title-btn primary" onclick="quitToTitle()">SPELA IGEN</button>
+</div>
+
+<!-- Mobile Controls -->
+<div id="mobile-controls">
+  <div class="mobile-dpad">
+    <div></div>
+    <div class="dpad-btn" data-dir="up">▲</div>
+    <div></div>
+    <div class="dpad-btn" data-dir="left">◄</div>
+    <div class="dpad-center"></div>
+    <div class="dpad-btn" data-dir="right">►</div>
+    <div></div>
+    <div class="dpad-btn" data-dir="down">▼</div>
+    <div></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+// LEKTKLASH — COMPLETE GAME
+// ============================================================
+
+// ===== AUDIO SYSTEM =====
+let audioCtx = null;
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playNote(freq, duration, type, volume, delay) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime + (delay || 0);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'square';
+  osc.frequency.setValueAtTime(freq, t);
+  gain.gain.setValueAtTime(volume || 0.1, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + duration);
+}
+
+function playCorrectSound() {
+  playNote(523, 0.15, 'square', 0.08, 0);
+  playNote(659, 0.15, 'square', 0.08, 0.12);
+  playNote(784, 0.25, 'square', 0.08, 0.24);
+}
+
+function playWrongSound() {
+  playNote(300, 0.2, 'sawtooth', 0.06, 0);
+  playNote(250, 0.3, 'sawtooth', 0.06, 0.15);
+}
+
+function playClickSound(lektIndex) {
+  const freqs = [440, 587, 349, 392, 330];
+  playNote(freqs[lektIndex] || 440, 0.08, 'square', 0.1);
+  playNote(200, 0.05, 'triangle', 0.15);
+}
+
+function playBlipSound(pitch) {
+  const base = pitch || 600;
+  playNote(base + Math.random() * 200, 0.04, 'square', 0.03);
+}
+
+function playStepSound() {
+  playNote(100 + Math.random() * 50, 0.05, 'triangle', 0.02);
+}
+
+function playInteractSound() {
+  playNote(880, 0.1, 'square', 0.06);
+  playNote(1100, 0.1, 'square', 0.06, 0.08);
+}
+
+// Simple background music
+let bgMusicInterval = null;
+const BGM_NOTES = {
+  finkvarteren: [523,587,659,784,659,587,523,494],
+  slangstaden:  [392,440,523,392,330,392,440,523],
+  dialektdalen: [330,392,440,330,294,330,392,440],
+  kontorskuben: [349,392,440,523,440,392,349,330],
+  hemma:        [440,494,523,587,523,494,440,392]
+};
+
+function startBGM(district) {
+  stopBGM();
+  const notes = BGM_NOTES[district] || BGM_NOTES.hemma;
+  let i = 0;
+  bgMusicInterval = setInterval(() => {
+    if (audioCtx && !gameState.paused && !gameState.inDialog) {
+      playNote(notes[i % notes.length], 0.2, 'triangle', 0.02);
+    }
+    i++;
+  }, 400);
+}
+
+function stopBGM() {
+  if (bgMusicInterval) { clearInterval(bgMusicInterval); bgMusicInterval = null; }
+}
+
+// ===== COLOR PALETTES =====
+const COLORS = {
+  finkvarteren: { ground: 0xe8e0d0, accent1: 0xFFD700, accent2: 0x1a237e, wall: 0xf5f0e8, trim: 0xc9a800, roof: 0x1a237e },
+  slangstaden:  { ground: 0x555555, accent1: 0x39ff14, accent2: 0xff1493, wall: 0xff1493, trim: 0x39ff14, roof: 0x9b59b6 },
+  dialektdalen: { ground: 0x4a7c3f, accent1: 0x8B4513, accent2: 0xcc2200, wall: 0xcc2200, trim: 0x8B4513, roof: 0x654321 },
+  kontorskuben: { ground: 0x9e9e9e, accent1: 0x607d8b, accent2: 0x37474f, wall: 0xb0bec5, trim: 0x455a64, roof: 0x37474f },
+  hemma:        { ground: 0x7cb342, accent1: 0xFFB74D, accent2: 0x8D6E63, wall: 0xFFF176, trim: 0xFFB74D, roof: 0xd84315 },
+  road: 0x666666
+};
+
+const LEKT_COLORS = [0xFFD700, 0x39ff14, 0x8B4513, 0x607d8b, 0xFFB74D];
+const LEKT_NAMES = ['FINT SPRÅK', 'SLANG', 'DIALEKT', 'JOBBSPRÅK', 'HEMSPRÅK'];
+const LEKT_WORDS = [
+  ['ursäkta','förträffligt','ytterst','huruvida'],
+  ['asså','typ','sicko','ba','najs'],
+  ["int'",'la','fansen',"de' ä'"],
+  ['synka','bolla','leverans','aligna'],
+  ['älskling','kaffet','middag','mamma']
+];
+
+// ===== GAME STATE =====
+const gameState = {
+  phase: 'title', // title, playing, paused, dialog, ending
+  hearts: 5,
+  score: 0,
+  currentLekt: 0,
+  currentDistrict: 'road',
+  lastDistrict: '',
+  completedMissions: {},
+  missionProgress: { finkvarteren:0, slangstaden:0, dialektdalen:0, kontorskuben:0, hemma:0 },
+  unlockedTerms: [],
+  inDialog: false,
+  paused: false,
+  currentNPC: null,
+  dialogStep: 0,
+  keys: {},
+  playerPos: { x: 0, z: 0 },
+  stepTimer: 0
+};
+
+// ===== LEKTOPEDIA DATA =====
+const LEKTOPEDIA = [
+  { id:'sociolekt', term:'Sociolekt', def:'Ett sätt att prata som hör ihop med en viss grupp i samhället. Rika, unga, akademiker — alla har sin sociolekt.' },
+  { id:'dialekt', term:'Dialekt', def:'Språk som låter olika beroende på var i landet du bor. Skånska, göteborgska, norrländska — alla är dialekter!' },
+  { id:'kronolekt', term:'Kronolekt', def:'Språkskillnader mellan generationer. Din mormor använder andra ord än du, och det är helt normalt.' },
+  { id:'idiolekt', term:'Idiolekt', def:'Ditt eget unika sätt att prata. Ingen annan i hela världen pratar exakt som du.' },
+  { id:'kodvaxling', term:'Kodväxling', def:'När du byter språkstil beroende på vem du snackar med. Du pratar inte likadant med läraren som med dina polare.' },
+  { id:'spraklig_makt', term:'Språklig makt', def:'Att vissa sätt att prata ses som finare eller bättre — fast alla språkstilar egentligen duger lika bra.' },
+  { id:'register', term:'Register', def:'Att anpassa sitt språk efter situationen. Formellt på jobbet, avslappnat hemma. Samma person, olika register.' },
+  { id:'spraklig_identitet', term:'Språklig identitet', def:'Ditt språk berättar vilka grupper du tillhör och vem du är. Språk är identitet!' },
+  { id:'spraknorm', term:'Språknorm', def:'Osynliga regler för vad som räknas som rätt språk. Men vem bestämmer egentligen?' },
+  { id:'spraklig_variation', term:'Språklig variation', def:'Att svenska talas på hundratals olika sätt — och alla varianter är lika riktiga.' }
+];
+
+// ===== MISSION / DIALOG DATA =====
+const MISSIONS = {
+  finkvarteren: {
+    name: 'Middagen',
+    subtitle: 'Navigera en fin middag med korrekt sociolekt',
+    hint: 'Använd FINT SPRÅK (🎩) här!',
+    unlocks: ['sociolekt', 'spraklig_makt'],
+    npcs: [
+      {
+        id:'margareta', name:'Margareta', tag:'Sociolekt — Överklasss 🎩',
+        pos:{x:-8,z:-9}, skinColor:0xfce4c8, bodyColor:0x1a237e, hatColor:0xFFD700, type:'finkvarteren',
+        dialogs:[
+          {
+            text:'Välkommen, välkommen! Jag hoppas att du uppskattar vår lilla soaré ikväll. Vi serverar en tartare till förrätt — finner du det acceptabelt?',
+            options:[
+              {text:'Det låter alldeles utsökt, tack så hjärtligt! Vilken generös inbjudan.', lekt:0, correct:true},
+              {text:'Aa bror, kör på, jag e hungrig typ.', lekt:1, correct:false},
+              {text:'Visst, det funkar fint det!', lekt:4, correct:false}
+            ],
+            correctResp:'Utmärkt! Vilken charm. Gustaf, hörde du det? Äntligen någon med uppfostran!',
+            wrongResps:['*Margareta tappar sin monokel* Vad... vad sa du just?!','Ja... trevligt... *tittar nervöst på sin man*']
+          },
+          {
+            text:'Min make Gustaf har tillagat en magnifik hjortstek. Hur finner du smaken?',
+            options:[
+              {text:'Utsökt, verkligen! Ni har en formidabel talang i köket.', lekt:0, correct:true},
+              {text:'Den e helt sinnessjukt god asså!', lekt:1, correct:false},
+              {text:'God mat! Vi synkar väl desserten sen?', lekt:3, correct:false}
+            ],
+            correctResp:'Å, tack så mycket! Gustaf blir så glad. Vi importerar hjortköttet från Skottland, förstår du.',
+            wrongResps:['*Gustaf ser ut som om han svalt en citron* Ursäkta, VA sa du?','Synkar? Är detta ett... kontor? *förvirrad blick*']
+          },
+          {
+            text:'En god dessert kröner en civiliserad afton, brukar min far säga. Instämmer du?',
+            options:[
+              {text:'Absolut, det kan jag inte annat än hålla med om. En ljuvlig avslutning på en magnifik kväll.', lekt:0, correct:true},
+              {text:'Jajamen, de\' ä\' gött me\' lite sötsaker!', lekt:2, correct:false},
+              {text:'Aa det var najs, tack för maten.', lekt:1, correct:false}
+            ],
+            correctResp:'Underbart! Du är varmt välkommen åter. Margareta, vi har funnit en vän för livet!',
+            wrongResps:['*Margareta ser ut som om hon hört ett spöke* Gött?! De\' ä\'?! Gustaf, ring efter en språklärare!','Najs? Är det... franska? *förvirrad*']
+          }
+        ]
+      },
+      {
+        id:'gustaf', name:'Gustaf', tag:'Sociolekt — Överklass 🎩',
+        pos:{x:-15,z:-8}, skinColor:0xf0d5b8, bodyColor:0x1a237e, hatColor:0x111111, type:'finkvarteren',
+        dialogs:[{
+          text:'Jag hoppas du uppskattar vår vinsamling. Denna Bordeaux är från 1982 — ett enastående år, om jag får säga det själv.',
+          options:[
+            {text:'Vilken utsökt årgång! Jag förstår verkligen er passion för det ädla vinet.', lekt:0, correct:true},
+            {text:'Aa nice, jag dricker mest Fanta typ haha.', lekt:1, correct:false},
+            {text:'Åh, jag är mer av en kaffetyp själv, men tack!', lekt:4, correct:false}
+          ],
+          correctResp:'En kännare! Underbart. Låt mig berätta om druvornas proveniens...',
+          wrongResps:['*Gustaf tappar vinglaset* F-Fanta?! FANTA?! Till en Bordeaux 1982?!','Kaffe? *Gustaf blinkar långsamt* Vi dricker inte... kaffe... till middagen.']
+        }]
+      },
+      {
+        id:'beatrice', name:'Beatrice', tag:'Sociolekt — Överklass 🎩',
+        pos:{x:-6,z:-12}, skinColor:0xfce4c8, bodyColor:0x4a148c, hatColor:0xFFD700, type:'finkvarteren',
+        dialogs:[{
+          text:'Pappa säger att man kan bedöma en persons karaktär utifrån deras ordval. Vad anser du om den saken?',
+          options:[
+            {text:'En intressant iakttagelse. Språket avslöjar onekligen mycket om en människa.', lekt:0, correct:true},
+            {text:'Haha aa typ, man fattar direkt om nån e fake liksom.', lekt:1, correct:false},
+            {text:'Ja det stämmer väl. Alla pratar ju lite olika.', lekt:4, correct:false}
+          ],
+          correctResp:'Precis! Äntligen någon som förstår konversationens konst. Kom, låt mig visa dig biblioteket.',
+          wrongResps:['*Beatrice bleknar* Fake?! Vi använder inte sådana gatu-uttryck här.','*Beatrice suckar* Vilken förenklad analys. Nåväl.']
+        }]
+      }
+    ]
+  },
+  slangstaden: {
+    name:'Rasten',
+    subtitle:'Häng med ungdomarna utan att verka fake',
+    hint:'Använd SLANG (🔥) här!',
+    unlocks:['kodvaxling','idiolekt'],
+    npcs:[
+      {
+        id:'ali', name:'Ali', tag:'Ungdomsslang 🔥',
+        pos:{x:7,z:-11}, skinColor:0xc68642, bodyColor:0x39ff14, hatColor:0x9b59b6, type:'slangstaden',
+        dialogs:[
+          {
+            text:'Yo, vem e du? Hänger du me oss eller? Vi planerar helgen typ.',
+            options:[
+              {text:'Tja! Aa jag chillar ba, vad händer i helgen?', lekt:1, correct:true},
+              {text:'God dag! Jag skulle gärna vilja ansluta mig till er sammankomst.', lekt:0, correct:false},
+              {text:'Hej, vi kanske kan ta ett kort möte om helgplanerna?', lekt:3, correct:false}
+            ],
+            correctResp:'Nice nice! Du verkar chill. Vi snacka just om att göra nåt fett i helgen.',
+            wrongResps:['Hahahaha hallå, är du min farfar eller?! Vem PRATAR så?!','Möte?! Bro vi e inte på kontoret, slappna av!']
+          },
+          {
+            text:'Vi ba gör nåt chill typ, kanske bio eller nåt. Vad tycker du?',
+            options:[
+              {text:'Aa typ bio låter najs, vilken film tänkte ni?', lekt:1, correct:true},
+              {text:'Det vore förträffligt att besöka biografen tillsammans.', lekt:0, correct:false},
+              {text:'Ja vet int\', men nå kul kanske?', lekt:2, correct:false}
+            ],
+            correctResp:'Freja ville se den nya skräckfilmen, den ska va helt sjuk apparently. Du in?',
+            wrongResps:['Förträffligt?! Lol, vem ÄR du?! *skrattar åt dig*','Öhh... var kommer du ifrån egentligen? Norrland? *förvirrad*']
+          },
+          {
+            text:'Nice vi ses utanför Filmstaden klockan sex ba. Glöm inte snacksen bror!',
+            options:[
+              {text:'Safe, jag fixar! Ses där bror.', lekt:1, correct:true},
+              {text:'Jag skall införskaffa tilltugg till vår utflykt.', lekt:0, correct:false},
+              {text:'Jag tar det som en action point, vi följer upp sen.', lekt:3, correct:false}
+            ],
+            correctResp:'Aaa du e chill! Vi ses! Det här blir fett, wallah.',
+            wrongResps:['Införskaffa tilltugg?! Bro pratar du ens svenska?! *dör av skratt*','Action point?! Hahaha du e ju en hel PowerPoint-presentation!']
+          }
+        ]
+      },
+      {
+        id:'freja', name:'Freja', tag:'Ungdomsslang 🔥',
+        pos:{x:13,z:-11}, skinColor:0xf5d0b8, bodyColor:0xff1493, hatColor:0x39ff14, type:'slangstaden',
+        dialogs:[{
+          text:'Ugh, läraren va SÅ jobbig idag. Typ ingen fattar matte men hon ba kör på ändå.',
+          options:[
+            {text:'Aa fattar, det e så basic. Hon borde ta det lugnare typ.', lekt:1, correct:true},
+            {text:'Jag beklagar att din pedagogiska upplevelse var otillfredsställande.', lekt:0, correct:false},
+            {text:'Har ni flaggat det här till skolledningen? Borde eskaleras.', lekt:3, correct:false}
+          ],
+          correctResp:'EXAKT! Tack! Nån som fattar. Vi borde göra en TikTok om det lol.',
+          wrongResps:['*Freja gapskrattar* PEDAGOGISKA UPPLEVELSE?! Hallå jag dör, vem ÄR du?!','Eskaleras?! Flaggat?! Bro snackar du som min morsa chef eller?!']
+        }]
+      },
+      {
+        id:'kenzo', name:'Kenzo', tag:'Ungdomsslang 🔥',
+        pos:{x:15,z:-16}, skinColor:0xc68642, bodyColor:0x9b59b6, hatColor:0xff8800, type:'slangstaden',
+        dialogs:[{
+          text:'Bro kolla min nya hoodie! Thriftade den för typ en hundring. Ren steal bror.',
+          options:[
+            {text:'Sheesh den e clean! Var hittade du den?', lekt:1, correct:true},
+            {text:'En synnerligen tilltalande tröja. Var har du förvärvat den?', lekt:0, correct:false},
+            {text:'Ja de\' va la\' en fin tröja de\' där.', lekt:2, correct:false}
+          ],
+          correctResp:'Beyond! Det finns en thrift store på Kungsgatan, allt e typ under hundringen. Vi drar dit!',
+          wrongResps:['*Kenzo stirrar* Förvärvat?! Snackar du som en bok? Hahaha!','*Kenzo ser förvirrad ut* Öhh... var e du ifrån egentligen? Dalarna?']
+        }]
+      }
+    ]
+  },
+  dialektdalen: {
+    name:'Midsommar',
+    subtitle:'Fira midsommar med Gunnar och grannarna',
+    hint:'Använd DIALEKT (🏔️) här!',
+    unlocks:['dialekt','kronolekt'],
+    npcs:[
+      {
+        id:'gunnar', name:'Gunnar', tag:'Dialekt — Landsbygd 🏔️',
+        pos:{x:-9,z:9}, skinColor:0xdbb896, bodyColor:0xcc2200, hatColor:0x654321, type:'dialektdalen',
+        dialogs:[
+          {
+            text:'Nå, ha du vatt me\' om midsommar förr? De\' ä\' la\' int\' första gången?',
+            options:[
+              {text:'Nä, men de\' ser riktit trevlit ut! Visar du mej?', lekt:2, correct:true},
+              {text:'Nej, jag har aldrig firat midsommar. Skulle ni kunna demonstrera?', lekt:0, correct:false},
+              {text:'Nah, aldrig gjort det men det ser lit asså.', lekt:1, correct:false}
+            ],
+            correctResp:'Ja visst! Kom ska du få se! Först ska vi klä stången, sen dansar vi. De\' e\' tradition vet du!',
+            wrongResps:['Demonstrera?! De\' här e\' int\' nån föreläsning! Kom hit bara!','Lit? Vad e\' de\' för nåt? Prata som folk!']
+          },
+          {
+            text:'Kom ska du få smaka sillsalladen! Ja har gjort\'en själv me\' gräddfil å gräslök!',
+            options:[
+              {text:'Å ja tackar! De\' ser jättegott ut det där!', lekt:2, correct:true},
+              {text:'Jag uppskattar ert generösa erbjudande.', lekt:0, correct:false},
+              {text:'Nice, jag testar! Ser fräscht ut.', lekt:1, correct:false}
+            ],
+            correctResp:'Så bra! Ta en ordentli\' portion nu! De\' e\' inte varje da\' man firar midsommar!',
+            wrongResps:['Generösa erbjudande? Du låter som en bok! Ät nu bara!','Fräscht? Vad e\' de\' för stadssnack? *skrattar*']
+          },
+          {
+            text:'Nu ska vi dansa runt stången! Vet du va\' Små Grodorna e\' för nåt?',
+            options:[
+              {text:'Klart ja vet! Kom så kör vi, de\' blir kul!', lekt:2, correct:true},
+              {text:'Jag är bekant med den traditionella sången, ja.', lekt:0, correct:false},
+              {text:'Vi tar en workshop på det i nästa sprint.', lekt:3, correct:false}
+            ],
+            correctResp:'Ha ha! De\' e\' rätt inställning! Oa oa oa! Kom nu allihopa!',
+            wrongResps:['Bekant?! Du låter som en professor! Dansa nu bara!','Sprint? Workshop? Hallansen, e\' du på jobbet eller midsommar?!']
+          }
+        ]
+      },
+      {
+        id:'britta', name:'Britta', tag:'Dialekt — Landsbygd 🏔️',
+        pos:{x:-5,z:14}, skinColor:0xf0d0b0, bodyColor:0x2E7D32, hatColor:0x8B4513, type:'dialektdalen',
+        dialogs:[{
+          text:'Ska du int\' ha lite kaffi? Ja har bakat bullar me\' kanel å kardemumma!',
+          options:[
+            {text:'Å tack, de\' låter jättegott! Du e duktig på å baka!', lekt:2, correct:true},
+            {text:'Jag tackar ödmjukast. Ert bakverk ser synnerligen inbjudande ut.', lekt:0, correct:false},
+            {text:'Aa nice, bullar slår hårt! Ge hit!', lekt:1, correct:false}
+          ],
+          correctResp:'Va bra! Sitt ner å ta för dej! Ja ska hämta smöret också, vänta!',
+          wrongResps:['*Britta skrattar* Ödmjukast?! Sluta fjäska å ät en bulle bara!','Ge hit?! Va\' e\' de\' för ton? Säg tack å ta sjäv!']
+        }]
+      },
+      {
+        id:'sven', name:'Sven', tag:'Dialekt — Landsbygd 🏔️',
+        pos:{x:-15,z:8}, skinColor:0xdbb896, bodyColor:0x8B4513, hatColor:0x5D4037, type:'dialektdalen',
+        dialogs:[{
+          text:'Ha du hört att dom ska lägga ner lanthandeln? De\' e\' la\' förskräcklit!',
+          options:[
+            {text:'Nä va\' säger du! De\' e ju hemskt, var ska folk handla då?', lekt:2, correct:true},
+            {text:'Det låter som ett dåligt affärsbeslut. Har de gjort en konsekvensanalys?', lekt:3, correct:false},
+            {text:'Aa det e knas typ, rip affären.', lekt:1, correct:false}
+          ],
+          correctResp:'Ja just de\'! Vi får åka ti\' stan för allting nu. De\' e\' inte klokt!',
+          wrongResps:['*Sven skrattar* Konsekvensanalys?! Hallansen, de\' här e\' byn int\' börsen!','Rip? Va\' pratar du för nåt? Prata begripligt!']
+        }]
+      }
+    ]
+  },
+  kontorskuben: {
+    name:'Morgonmötet',
+    subtitle:'Överlev ett kontorsmöte med rätt jobbspråk',
+    hint:'Använd JOBBSPRÅK (💼) här!',
+    unlocks:['register','spraknorm'],
+    npcs:[
+      {
+        id:'sandra', name:'Sandra', tag:'Kontorsspråk 💼',
+        pos:{x:8,z:11}, skinColor:0xf5d6c3, bodyColor:0x607d8b, hatColor:0x455a64, type:'kontorskuben',
+        dialogs:[
+          {
+            text:'Bra att alla är här. Vi behöver verkligen aligna kring Q2-leveransen. Har du hunnit titta på siffrorna?',
+            options:[
+              {text:'Absolut! Jag har gått igenom materialet och har några förslag vi kan bolla.', lekt:3, correct:true},
+              {text:'Aa typ, jag kollade lite snabbt liksom.', lekt:1, correct:false},
+              {text:'Ja har tittat på\'t, de\' ser la\' bra ut.', lekt:2, correct:false}
+            ],
+            correctResp:'Perfekt! Bra att du är förberedd. Kan du dela dina insikter med teamet?',
+            wrongResps:['*Sandra höjer ett ögonbryn* Vi är på ett möte, inte i en skolkorridor.','Ursäkta, kan du... formulera det lite mer professionellt?']
+          },
+          {
+            text:'Rashid viskar: Bror, Sandra e sne idag, lägg lågt typ...',
+            options:[
+              {text:'Haha aa jag märkte. Jag chillar, lugnt.', lekt:1, correct:true},
+              {text:'Jag noterar din observation angående stämningsläget.', lekt:3, correct:false},
+              {text:'Ja ja, de\' märks ju.', lekt:2, correct:false}
+            ],
+            correctResp:'*Rashid nickar* Smart. Vi kör low key resten av mötet. *blinkar*',
+            wrongResps:['*Rashid stirrar* Snacka inte som en robot till mig, vi e ju polare!','*Rashid ser förvirrad ut* Öh... okej? Var det dialekt?']
+          },
+          {
+            text:'Sandra igen: Bra diskussion! Kan du ta ägarskap över den här action pointen och återkoppla innan fredag?',
+            options:[
+              {text:'Självklart! Jag äger den och återkopplar senast torsdag.', lekt:3, correct:true},
+              {text:'Sure babe, jag fixar det!', lekt:1, correct:false},
+              {text:'De\' ordnar sej nog.', lekt:2, correct:false}
+            ],
+            correctResp:'Utmärkt! Tack för en produktiv session. Mötet är avslutat.',
+            wrongResps:['*Sandra ser ut som om hon fått en elstöt* ...BABE?! HR, nu!','Ordnar sig? Jag behöver en tydlig leverans, inte förhoppningar.']
+          }
+        ]
+      },
+      {
+        id:'rashid', name:'Rashid', tag:'Kontorsspråk 💼',
+        pos:{x:15,z:10}, skinColor:0xc68642, bodyColor:0x37474f, hatColor:0xcc0000, type:'kontorskuben',
+        dialogs:[{
+          text:'Hallå! Har du sett att Sandra vill köra en ny reorg? Tredje gången i år alltså...',
+          options:[
+            {text:'Ja, det verkar som att vi behöver vara flexibla och anpassa oss. Vi tar det i nästa standup.', lekt:3, correct:true},
+            {text:'Aa bror, hon e galen, ingen orkar en till reorg.', lekt:1, correct:false},
+            {text:'Jaha, det låter jobbigt. Vill du ha en kopp kaffe?', lekt:4, correct:false}
+          ],
+          correctResp:'Bra inställning. Vi alignar med teamet och ser till att transitionen blir smooth.',
+          wrongResps:['*Rashid viskar* Shhh! Säg inte sådant högt, Sandra sitter ju där borta!','Kaffe? *Rashid suckar* Det här är ett professionellt samtal, inte fika med mormor.']
+        }]
+      },
+      {
+        id:'lisa', name:'Lisa', tag:'Kontorsspråk 💼',
+        pos:{x:9,z:16}, skinColor:0xf5d0b8, bodyColor:0x455a64, hatColor:0x1565C0, type:'kontorskuben',
+        dialogs:[{
+          text:'Jag har uppdaterat projektplanen och lagt till nya milstolpar. Kan du reviewa den och ge feedback innan standup?',
+          options:[
+            {text:'Absolut! Jag tar en titt och pingar dig med mina kommentarer.', lekt:3, correct:true},
+            {text:'Jadå, ja ska titta på\'t sen nån gång.', lekt:2, correct:false},
+            {text:'Aa chill jag kollar, no stress.', lekt:1, correct:false}
+          ],
+          correctResp:'Perfekt! Uppskattar det. Vi kan synka efteråt om du har några frågor.',
+          wrongResps:['*Lisa höjer ögonbrynen* Nån gång? Jag behöver det innan standup, inte nån gång...','No stress? *Lisa tittar på klockan* Det ÄR lite stress faktiskt. Deadline om två timmar.']
+        }]
+      }
+    ]
+  },
+  hemma: {
+    name:'Söndagsmiddag',
+    subtitle:'Den ultimata kodväxlingsutmaningen!',
+    hint:'Växla mellan ALLA lekter! 🔄',
+    unlocks:['spraklig_identitet','spraklig_variation'],
+    npcs:[
+      {
+        id:'mormor', name:'Mormor', tag:'Kronolekt — Äldre generation 🏠',
+        pos:{x:-4,z:-3}, skinColor:0xf0d5b8, bodyColor:0xFFB74D, hatColor:0xe0e0e0, type:'hemma',
+        dialogs:[
+          {
+            text:'Åh, där e du ju! Kom hit å ge mormor en kram. Vill du ha lite av mormors köttbullar?',
+            options:[
+              {text:'Åh ja tack mormor, det vill jag jättegärna! Dina köttbullar är bäst!', lekt:4, correct:true},
+              {text:'Jag tackar ödmjukast för erbjudandet om era köttbullar.', lekt:0, correct:false},
+              {text:'Aa bror köttbullar, sicko!', lekt:1, correct:false}
+            ],
+            correctResp:'Åh, vilken gulunge du e! Kom, ta en stor portion. Mormor har lagat extra idag!',
+            wrongResps:['Tackar ödmjukast? Prata vanligt med mig, jag e ju din mormor!','VA sa du?! Sicko?! Mår du bra, barn?!']
+          }
+        ]
+      },
+      {
+        id:'syskon', name:'Syskonet', tag:'Ungdomsslang 🔥',
+        pos:{x:4,z:-3}, skinColor:0xe8c39e, bodyColor:0xff1493, hatColor:0x39ff14, type:'hemma_slang',
+        dialogs:[
+          {
+            text:'Psst! Har du sett den nya serien på Netflix? Den e helt sjuk bror.',
+            options:[
+              {text:'Nä men den ser nice ut, vi kollar ikväll?', lekt:1, correct:true},
+              {text:'Jag har tyvärr inte haft tillfälle att ta del av den.', lekt:0, correct:false},
+              {text:'Vi kan synka kring det efter middagen.', lekt:3, correct:false}
+            ],
+            correctResp:'Yess! Okej vi bingar hela säsongen ikväll, deal!',
+            wrongResps:['Herregud du låter som pappa på jobbet! Sluta vara konstig!','SYNKA?! Hahahaha du e ju en meme!']
+          }
+        ]
+      },
+      {
+        id:'mamma', name:'Mamma', tag:'Hemspråk 🏠',
+        pos:{x:-4,z:3}, skinColor:0xf0d0b0, bodyColor:0xd84315, hatColor:0x8D6E63, type:'hemma',
+        dialogs:[
+          {
+            text:'Kan du duka klart, älskling? Pappas chef kommer snart.',
+            options:[
+              {text:'Klart, jag fixar det mamma!', lekt:4, correct:true},
+              {text:'Aa okej jag ba tar det chill.', lekt:1, correct:false},
+              {text:'Jadå, de\' ä\' la\' int\' nå problem!', lekt:2, correct:false}
+            ],
+            correctResp:'Tack älskling! Glöm inte de fina glasen, vi har ju gäster!',
+            wrongResps:['Du ba tar det CHILL?! Duka NU, tack.','Sedan när pratar du dialekt? *förvånad blick*']
+          }
+        ]
+      },
+      {
+        id:'chef', name:'Pappas chef', tag:'Formellt/Jobb 💼',
+        pos:{x:4,z:3}, skinColor:0xf5d6c3, bodyColor:0x37474f, hatColor:0x455a64, type:'kontorskuben',
+        dialogs:[
+          {
+            text:'Trevligt att träffas! Din pappa berättar mycket gott om dig. Vad har du för framtidsplaner?',
+            options:[
+              {text:'Tack, roligt att träffas! Jag funderar på att studera vidare efter gymnasiet.', lekt:3, correct:true},
+              {text:'Tja, de löser sig typ.', lekt:1, correct:false},
+              {text:'Mja, vem vet, vi får se va som händer.', lekt:4, correct:false}
+            ],
+            correctResp:'Vad bra! Ambitiöst! Din pappa kan vara stolt. Trevlig middag allihop!',
+            wrongResps:['*Chefen ser besviken ut* Ja... det löser sig nog... *pappa ger dig en BLICK*','*Pappa hostar högt och stirrar på dig* ...Berätta mer, menar du? *desperata ögon*']
+          }
+        ]
+      }
+    ]
+  }
+};
+
+// ===== THREE.JS SETUP =====
+let scene, camera, renderer, player, playerGroup;
+let npcs = [];
+let clock, particles = [];
+let titleScene, titleCamera, titleTown;
+let worldGroup;
+
+function initThreeJS() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87CEEB);
+  scene.fog = new THREE.Fog(0x87CEEB, 40, 70);
+
+  const aspect = window.innerWidth / window.innerHeight;
+  const d = 14;
+  camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 0.1, 200);
+  camera.position.set(20, 18, 20);
+  camera.lookAt(0, 0, 0);
+
+  renderer = new THREE.WebGLRenderer({ antialias: false });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+  // Lighting
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+  scene.add(ambientLight);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+  dirLight.position.set(15, 25, 10);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.camera.near = 0.5;
+  dirLight.shadow.camera.far = 80;
+  dirLight.shadow.camera.left = -30;
+  dirLight.shadow.camera.right = 30;
+  dirLight.shadow.camera.top = 30;
+  dirLight.shadow.camera.bottom = -30;
+  scene.add(dirLight);
+
+  clock = new THREE.Clock();
+
+  // Title scene setup
+  titleScene = new THREE.Scene();
+  titleScene.background = new THREE.Color(0x111111);
+  const tAspect = window.innerWidth / window.innerHeight;
+  const td = 10;
+  titleCamera = new THREE.OrthographicCamera(-td*tAspect, td*tAspect, td, -td, 0.1, 100);
+  titleCamera.position.set(12, 10, 12);
+  titleCamera.lookAt(0, 0, 0);
+  titleScene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const tLight = new THREE.DirectionalLight(0xffffff, 0.6);
+  tLight.position.set(8, 15, 5);
+  titleScene.add(tLight);
+  createTitleTown();
+
+  window.addEventListener('resize', onResize);
+}
+
+function onResize() {
+  const aspect = window.innerWidth / window.innerHeight;
+  const d = 14;
+  camera.left = -d * aspect;
+  camera.right = d * aspect;
+  camera.top = d;
+  camera.bottom = -d;
+  camera.updateProjectionMatrix();
+  const td = 10;
+  titleCamera.left = -td * aspect;
+  titleCamera.right = td * aspect;
+  titleCamera.top = td;
+  titleCamera.bottom = -td;
+  titleCamera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// ===== TITLE TOWN (mini rotating diorama) =====
+function createTitleTown() {
+  titleTown = new THREE.Group();
+  const box = (w,h,d,c,x,y,z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:c}));
+    m.position.set(x,y,z); return m;
+  };
+  // Ground
+  titleTown.add(box(12,0.3,12,0x4a7c3f,0,-0.15,0));
+  titleTown.add(box(2,0.35,12,0x666666,0,0,0));
+  titleTown.add(box(12,0.35,2,0x666666,0,0,0));
+  // Buildings
+  titleTown.add(box(2,3,2,0xf5f0e8,-3,1.5,-3));
+  titleTown.add(box(1.5,0.4,1.5,0xFFD700,-3,3.2,-3));
+  titleTown.add(box(2,2,2,0xff1493,3,1,3));
+  titleTown.add(box(1.8,0.5,1.8,0x39ff14,3,2.25,3));
+  titleTown.add(box(2.5,2,1.5,0xcc2200,-3,1,3));
+  titleTown.add(box(2.5,1.2,1.5,0x654321,-3,2.6,3));
+  titleTown.add(box(1.5,4,1.5,0xb0bec5,3,2,-3));
+  titleTown.add(box(2,1.5,2,0xFFF176,0,0.75,0));
+  titleTown.add(box(2,0.8,2,0xd84315,0,1.9,0));
+  // Mini characters
+  const miniChar = (c,x,z) => {
+    const g = new THREE.Group();
+    g.add(box(0.3,0.5,0.3,c,0,0.5,0));
+    g.add(box(0.25,0.25,0.25,0xfce4c8,0,1,0));
+    g.position.set(x,0.3,z);
+    return g;
+  };
+  titleTown.add(miniChar(0x1a237e,-1.5,-1.5));
+  titleTown.add(miniChar(0x39ff14,1.5,1.5));
+  titleTown.add(miniChar(0xcc2200,-1.5,1.5));
+  titleTown.add(miniChar(0x607d8b,1.5,-1.5));
+  titleScene.add(titleTown);
+}
+
+// ===== WORLD GENERATION =====
+function getDistrict(x, z) {
+  if (x >= -5 && x <= 5 && z >= -5 && z <= 5) return 'hemma';
+  const onRoadX = x > -2 && x < 2;
+  const onRoadZ = z > -2 && z < 2;
+  if (onRoadX || onRoadZ) return 'road';
+  if (x <= -2 && z <= -2) return 'finkvarteren';
+  if (x >= 2 && z <= -2) return 'slangstaden';
+  if (x <= -2 && z >= 2) return 'dialektdalen';
+  if (x >= 2 && z >= 2) return 'kontorskuben';
+  return 'road';
+}
+
+// Walkability map
+const WORLD_SIZE = 40;
+const HALF = WORLD_SIZE / 2;
+let walkable = {};
+
+function setWalkable(x, z, val) { walkable[x + ',' + z] = val; }
+function isWalkable(x, z) { const v = walkable[Math.round(x) + ',' + Math.round(z)]; return v !== false && v !== undefined ? true : v; }
+
+function buildWorld() {
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+  const box = (w,h,d,c,x,y,z,shadow) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:c}));
+    m.position.set(x,y,z);
+    if (shadow) { m.castShadow = true; m.receiveShadow = true; }
+    return m;
+  };
+
+  // Ground tiles (using larger planes per district for efficiency)
+  const groundY = -0.1;
+
+  // District grounds
+  const gMat = (c) => new THREE.MeshLambertMaterial({color:c});
+
+  // Finkvarteren ground (x -20 to -2, z -20 to -2)
+  const fkGround = new THREE.Mesh(new THREE.BoxGeometry(18,0.2,18), gMat(COLORS.finkvarteren.ground));
+  fkGround.position.set(-11, groundY, -11); fkGround.receiveShadow = true; worldGroup.add(fkGround);
+
+  // Slangstaden ground (x 2 to 20, z -20 to -2)
+  const ssGround = new THREE.Mesh(new THREE.BoxGeometry(18,0.2,18), gMat(COLORS.slangstaden.ground));
+  ssGround.position.set(11, groundY, -11); ssGround.receiveShadow = true; worldGroup.add(ssGround);
+
+  // Dialektdalen ground (x -20 to -2, z 2 to 20)
+  const ddGround = new THREE.Mesh(new THREE.BoxGeometry(18,0.2,18), gMat(COLORS.dialektdalen.ground));
+  ddGround.position.set(-11, groundY, 11); ddGround.receiveShadow = true; worldGroup.add(ddGround);
+
+  // Kontorskuben ground (x 2 to 20, z 2 to 20)
+  const kkGround = new THREE.Mesh(new THREE.BoxGeometry(18,0.2,18), gMat(COLORS.kontorskuben.ground));
+  kkGround.position.set(11, groundY, 11); kkGround.receiveShadow = true; worldGroup.add(kkGround);
+
+  // Hemma ground (center)
+  const hmGround = new THREE.Mesh(new THREE.BoxGeometry(10,0.25,10), gMat(COLORS.hemma.ground));
+  hmGround.position.set(0, groundY, 0); hmGround.receiveShadow = true; worldGroup.add(hmGround);
+
+  // Roads
+  const roadMat = gMat(COLORS.road);
+  const road1 = new THREE.Mesh(new THREE.BoxGeometry(4, 0.18, 40), roadMat);
+  road1.position.set(0, groundY, 0); road1.receiveShadow = true; worldGroup.add(road1);
+  const road2 = new THREE.Mesh(new THREE.BoxGeometry(40, 0.18, 4), roadMat);
+  road2.position.set(0, groundY, 0); road2.receiveShadow = true; worldGroup.add(road2);
+
+  // Road markings (dashed center lines)
+  for (let i = -19; i < 20; i += 3) {
+    const dash = box(0.2, 0.05, 1, 0xFFD700, 0, 0.05, i);
+    worldGroup.add(dash);
+    const dash2 = box(1, 0.05, 0.2, 0xFFD700, i, 0.05, 0);
+    worldGroup.add(dash2);
+  }
+
+  // Grid lines on district grounds (subtle)
+  const gridMat = new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.05});
+  for (let i = -20; i <= 20; i += 1) {
+    const lineH = new THREE.Mesh(new THREE.BoxGeometry(40, 0.01, 0.03), gridMat);
+    lineH.position.set(0, 0.02, i);
+    worldGroup.add(lineH);
+    const lineV = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.01, 40), gridMat);
+    lineV.position.set(i, 0.02, 0);
+    worldGroup.add(lineV);
+  }
+
+  // Initialize walkability (everything walkable by default)
+  for (let x = -HALF; x < HALF; x++) {
+    for (let z = -HALF; z < HALF; z++) {
+      setWalkable(x, z, true);
+    }
+  }
+
+  // Build district structures
+  buildFinkvarteren();
+  buildSlangstaden();
+  buildDialektdalen();
+  buildKontorskuben();
+  buildHemma();
+
+  // Water in Dialektdalen
+  buildWater();
+
+  // District signs
+  buildSigns();
+}
+
+function addBuilding(cubes) {
+  const group = new THREE.Group();
+  cubes.forEach(c => {
+    const w = c.w || 1, h = c.h || 1, d = c.d || 1;
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshLambertMaterial({color: c.color})
+    );
+    m.position.set(c.x, c.y, c.z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+    // Only block walkability for solid ground-level structures
+    if (c.block !== false && w >= 0.8 && d >= 0.8 && (c.y - h/2) < 1.5) {
+      const bx = Math.round(c.x), bz = Math.round(c.z);
+      const hw = Math.floor(w/2), hd = Math.floor(d/2);
+      for (let dx = -hw; dx <= hw; dx++) {
+        for (let dz = -hd; dz <= hd; dz++) {
+          setWalkable(bx+dx, bz+dz, false);
+        }
+      }
+    }
+  });
+  worldGroup.add(group);
+  return group;
+}
+
+function buildFinkvarteren() {
+  // Mansion 1
+  addBuilding([
+    {x:-14, y:1.5, z:-14, w:4, h:3, d:3, color:0xf5f0e8},
+    {x:-14, y:3.2, z:-14, w:4.2, h:0.3, d:3.2, color:0xc9a800},
+    {x:-16.2, y:1.5, z:-14, w:0.4, h:3, d:0.4, color:0xc9a800},
+    {x:-11.8, y:1.5, z:-14, w:0.4, h:3, d:0.4, color:0xc9a800},
+    {x:-14, y:3.8, z:-14, w:3, h:1.5, d:2, color:0x1a237e}
+  ]);
+  // Mansion 2
+  addBuilding([
+    {x:-8, y:1.25, z:-15, w:3, h:2.5, d:3, color:0xf5f0e8},
+    {x:-8, y:2.7, z:-15, w:3.2, h:0.3, d:3.2, color:0xc9a800},
+    {x:-8, y:3.3, z:-15, w:2, h:1, d:2, color:0x1a237e}
+  ]);
+  // Fountain
+  addBuilding([
+    {x:-11, y:0.3, z:-8, w:3, h:0.4, d:3, color:0x90CAF9},
+    {x:-11, y:0.6, z:-8, w:0.4, h:0.8, d:0.4, color:0xBBDEFB},
+    {x:-11, y:1.2, z:-8, w:1.2, h:0.2, d:1.2, color:0x90CAF9}
+  ]);
+  // Garden hedge
+  for (let i = -16; i <= -6; i += 2) {
+    addBuilding([{x:i, y:0.4, z:-6, w:1.5, h:0.8, d:0.5, color:0x2E7D32}]);
+  }
+  // Lamp posts
+  addBuilding([
+    {x:-7, y:1.5, z:-10, w:0.15, h:3, d:0.15, color:0x333333},
+    {x:-7, y:3.1, z:-10, w:0.5, h:0.3, d:0.5, color:0xFFD700}
+  ]);
+}
+
+function buildSlangstaden() {
+  // Youth Center (graffiti building)
+  addBuilding([
+    {x:10, y:1.5, z:-14, w:4, h:3, d:3, color:0xff1493},
+    {x:10, y:3.2, z:-14, w:4.2, h:0.4, d:3.2, color:0x39ff14},
+    {x:11.5, y:1, z:-12.3, w:0.8, h:2, d:0.1, color:0x9b59b6},
+    {x:9, y:1.5, z:-12.3, w:1.2, h:1, d:0.1, color:0xFFD700}
+  ]);
+  // Skate ramp
+  addBuilding([
+    {x:14, y:0.4, z:-8, w:3, h:0.8, d:2, color:0x888888},
+    {x:15, y:0.8, z:-8, w:1, h:0.8, d:2, color:0x777777},
+    {x:15.5, y:1.2, z:-8, w:0.5, h:0.5, d:2, color:0x666666}
+  ]);
+  // Basketball hoop
+  addBuilding([
+    {x:8, y:2, z:-9, w:0.2, h:4, d:0.2, color:0x888888},
+    {x:8, y:4.1, z:-8.5, w:1, h:0.1, d:1, color:0xff1493},
+    {x:8, y:4, z:-8.5, w:0.8, h:0.05, d:0.8, color:0xff8800}
+  ]);
+  // Boom box decoration
+  addBuilding([
+    {x:6, y:0.5, z:-15, w:2, h:1, d:1, color:0x333333},
+    {x:5.5, y:0.5, z:-15, w:0.5, h:0.5, d:0.5, color:0x39ff14},
+    {x:6.5, y:0.5, z:-15, w:0.5, h:0.5, d:0.5, color:0x39ff14}
+  ]);
+  // Graffiti walls
+  for (let i = 5; i <= 17; i += 3) {
+    const c = [0xff1493, 0x39ff14, 0x9b59b6, 0xFFD700][Math.floor(Math.random()*4)];
+    addBuilding([{x:i, y:0.5, z:-17, w:2, h:1, d:0.3, color:c}]);
+  }
+}
+
+function buildDialektdalen() {
+  // Red barn
+  addBuilding([
+    {x:-14, y:2, z:12, w:5, h:4, d:4, color:0xcc2200},
+    {x:-14, y:4.5, z:12, w:5, h:1.5, d:3, color:0x654321},
+    {x:-14, y:5.5, z:12, w:4, h:0.8, d:2, color:0x654321},
+    {x:-11.4, y:1, z:12, w:0.2, h:2.5, d:1.5, color:0x8B4513}
+  ]);
+  // Stone cottage
+  addBuilding([
+    {x:-8, y:1.25, z:15, w:3, h:2.5, d:3, color:0x9E9E9E},
+    {x:-8, y:2.8, z:15, w:3, h:1, d:2.5, color:0x2E7D32},
+    {x:-8, y:3.5, z:15, w:2, h:0.5, d:1.5, color:0x2E7D32}
+  ]);
+  // Maypole (midsommarstång)
+  addBuilding([
+    {x:-10, y:2.5, z:8, w:0.2, h:5, d:0.2, color:0x8B4513},
+    {x:-10, y:5, z:8, w:2.5, h:0.15, d:0.15, color:0x8B4513},
+    {x:-10, y:4.5, z:8, w:0.8, h:0.6, d:0.8, color:0x4CAF50},
+    {x:-10, y:5, z:8, w:0.4, h:0.4, d:0.4, color:0xFFD700}
+  ]);
+  // Fence
+  for (let i = -16; i <= -4; i += 1.5) {
+    addBuilding([
+      {x:i, y:0.4, z:6, w:0.15, h:0.8, d:0.15, color:0x8B4513},
+      {x:i, y:0.5, z:6, w:1.4, h:0.1, d:0.1, color:0x8B4513}
+    ]);
+  }
+  // Trees
+  addBuilding([
+    {x:-16, y:1.5, z:8, w:0.3, h:3, d:0.3, color:0x5D4037},
+    {x:-16, y:3.5, z:8, w:2, h:2, d:2, color:0x2E7D32}
+  ]);
+  addBuilding([
+    {x:-5, y:1.5, z:16, w:0.3, h:3, d:0.3, color:0x5D4037},
+    {x:-5, y:3.5, z:16, w:2, h:2, d:2, color:0x2E7D32}
+  ]);
+}
+
+function buildKontorskuben() {
+  // Office tower
+  addBuilding([
+    {x:12, y:3, z:12, w:4, h:6, d:4, color:0xb0bec5},
+    {x:12, y:6.5, z:12, w:4.2, h:0.5, d:4.2, color:0x455a64},
+    // Windows
+    {x:10.05, y:3, z:12, w:0.1, h:1, d:0.8, color:0x81D4FA},
+    {x:10.05, y:5, z:12, w:0.1, h:1, d:0.8, color:0x81D4FA},
+    {x:10.05, y:3, z:13.5, w:0.1, h:1, d:0.8, color:0x81D4FA},
+    {x:10.05, y:5, z:13.5, w:0.1, h:1, d:0.8, color:0x81D4FA}
+  ]);
+  // Meeting room (glass box)
+  addBuilding([
+    {x:7, y:1.25, z:14, w:3, h:2.5, d:3, color:0x81D4FA},
+    {x:7, y:2.7, z:14, w:3.2, h:0.3, d:3.2, color:0x455a64}
+  ]);
+  // Parking lot blocks
+  for (let i = 5; i <= 15; i += 2.5) {
+    addBuilding([{x:i, y:0.3, z:8, w:2, h:0.6, d:1, color:0x78909C}]);
+  }
+  // Coffee machine
+  addBuilding([
+    {x:16, y:0.7, z:9, w:0.6, h:1.4, d:0.6, color:0x5D4037},
+    {x:16, y:1.5, z:9, w:0.4, h:0.3, d:0.4, color:0x3E2723}
+  ]);
+  // Flagpole
+  addBuilding([
+    {x:8, y:2, z:10, w:0.1, h:4, d:0.1, color:0x999999},
+    {x:8.5, y:3.8, z:10, w:1, h:0.6, d:0.05, color:0x1565C0}
+  ]);
+}
+
+function buildHemma() {
+  // Cozy house
+  addBuilding([
+    {x:0, y:1.5, z:0, w:4, h:3, d:3.5, color:0xFFF176},
+    {x:0, y:3.3, z:0, w:4, h:1, d:2.5, color:0xd84315},
+    {x:0, y:3.9, z:0, w:3, h:0.5, d:1.5, color:0xd84315},
+    // Door
+    {x:0, y:0.8, z:1.76, w:0.8, h:1.6, d:0.1, color:0x8D6E63},
+    // Windows
+    {x:-1.2, y:1.8, z:1.76, w:0.6, h:0.6, d:0.1, color:0x81D4FA},
+    {x:1.2, y:1.8, z:1.76, w:0.6, h:0.6, d:0.1, color:0x81D4FA}
+  ]);
+  // Mailbox
+  addBuilding([
+    {x:2.5, y:0.5, z:3, w:0.2, h:1, d:0.2, color:0x5D4037},
+    {x:2.5, y:1.1, z:3, w:0.5, h:0.4, d:0.3, color:0xff0000}
+  ]);
+  // Garden flowers
+  const flowerColors = [0xff4444, 0xffff44, 0xff44ff, 0x44ff44];
+  for (let i = 0; i < 6; i++) {
+    const fx = -3.5 + Math.random() * 2;
+    const fz = -3.5 + Math.random() * 7;
+    const fc = flowerColors[i % 4];
+    addBuilding([{x:fx, y:0.15, z:fz, w:0.2, h:0.3, d:0.2, color:fc}]);
+  }
+}
+
+function buildWater() {
+  // Small lake in Dialektdalen
+  for (let x = -17; x <= -13; x++) {
+    for (let z = 16; z <= 18; z++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.3, 0.95),
+        new THREE.MeshLambertMaterial({color: 0x2196F3, transparent: true, opacity: 0.7})
+      );
+      m.position.set(x, -0.05, z);
+      m.userData.isWater = true;
+      m.userData.baseY = -0.05;
+      worldGroup.add(m);
+      setWalkable(x, z, false);
+    }
+  }
+}
+
+function buildSigns() {
+  const makeSign = (text, x, z, color) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#222';
+    ctx.fillRect(0, 0, 128, 32);
+    ctx.fillStyle = '#' + color.toString(16).padStart(6,'0');
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, 64, 22);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(2.5, 0.6, 0.1),
+      [
+        new THREE.MeshLambertMaterial({color:0x222222}),
+        new THREE.MeshLambertMaterial({color:0x222222}),
+        new THREE.MeshLambertMaterial({color:0x222222}),
+        new THREE.MeshLambertMaterial({color:0x222222}),
+        new THREE.MeshLambertMaterial({map:tex}),
+        new THREE.MeshLambertMaterial({map:tex})
+      ]
+    );
+    m.position.set(x, 1.5, z);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1,1.5,0.1), new THREE.MeshLambertMaterial({color:0x333333}));
+    post.position.set(x, 0.5, z);
+    worldGroup.add(m);
+    worldGroup.add(post);
+  };
+  makeSign('FINKVARTEREN', -11, -5.5, 0xFFD700);
+  makeSign('SLANGSTADEN', 11, -5.5, 0x39ff14);
+  makeSign('DIALEKTDALEN', -11, 5.5, 0xcc2200);
+  makeSign('KONTORSKUBEN', 11, 5.5, 0x607d8b);
+  makeSign('HEMMA-HORNET', 0, -5.5, 0xFFB74D);
+}
+
+// ===== CHARACTER CREATION =====
+function createVoxelCharacter(spec) {
+  const g = new THREE.Group();
+  const mat = (c) => new THREE.MeshLambertMaterial({color: c});
+  const box = (w,h,d,c,x,y,z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c));
+    m.position.set(x,y,z); m.castShadow = true; return m;
+  };
+
+  // Legs
+  g.add(box(0.22, 0.5, 0.22, spec.bodyColor, -0.14, 0.25, 0));
+  g.add(box(0.22, 0.5, 0.22, spec.bodyColor, 0.14, 0.25, 0));
+  // Body
+  g.add(box(0.5, 0.6, 0.3, spec.bodyColor, 0, 0.8, 0));
+  // Arms
+  g.add(box(0.15, 0.5, 0.15, spec.bodyColor, -0.35, 0.75, 0));
+  g.add(box(0.15, 0.5, 0.15, spec.bodyColor, 0.35, 0.75, 0));
+  // Head
+  g.add(box(0.4, 0.4, 0.4, spec.skinColor, 0, 1.3, 0));
+  // Eyes (tiny dark cubes)
+  g.add(box(0.08, 0.06, 0.05, 0x222222, -0.1, 1.35, 0.2));
+  g.add(box(0.08, 0.06, 0.05, 0x222222, 0.1, 1.35, 0.2));
+
+  // Type-specific accessories
+  if (spec.type === 'finkvarteren') {
+    // Top hat
+    g.add(box(0.35, 0.3, 0.35, spec.hatColor || 0x111111, 0, 1.65, 0));
+    g.add(box(0.45, 0.06, 0.45, spec.hatColor || 0x111111, 0, 1.5, 0));
+    // Monocle
+    g.add(box(0.1, 0.1, 0.02, 0xFFD700, 0.15, 1.35, 0.22));
+  } else if (spec.type === 'slangstaden') {
+    // Cap (tilted)
+    const cap = box(0.42, 0.12, 0.42, spec.hatColor || 0x9b59b6, 0, 1.53, 0.05);
+    cap.rotation.z = 0.2;
+    g.add(cap);
+    // Cap brim
+    g.add(box(0.15, 0.04, 0.2, spec.hatColor || 0x9b59b6, 0.15, 1.5, 0.25));
+  } else if (spec.type === 'dialektdalen') {
+    // Flat cap
+    g.add(box(0.42, 0.08, 0.42, spec.hatColor || 0x654321, 0, 1.52, 0.02));
+    g.add(box(0.2, 0.04, 0.15, spec.hatColor || 0x654321, 0, 1.5, 0.28));
+    // Apron
+    g.add(box(0.45, 0.4, 0.05, 0xffffff, 0, 0.65, 0.18));
+  } else if (spec.type === 'kontorskuben') {
+    // Glasses
+    g.add(box(0.35, 0.06, 0.02, 0x333333, 0, 1.36, 0.22));
+    // Briefcase
+    g.add(box(0.25, 0.2, 0.08, 0x5D4037, 0.42, 0.55, 0));
+    // Tie
+    g.add(box(0.06, 0.25, 0.02, spec.hatColor || 0xcc0000, 0, 0.75, 0.16));
+  } else if (spec.type === 'hemma') {
+    // Hair bun or cozy look
+    g.add(box(0.2, 0.2, 0.2, spec.hatColor || 0xe0e0e0, 0, 1.55, -0.05));
+    // Cup in hand
+    g.add(box(0.12, 0.15, 0.12, 0xffffff, 0.4, 0.6, 0));
+  } else if (spec.type === 'hemma_slang') {
+    // Messy hair
+    g.add(box(0.15, 0.12, 0.15, spec.hatColor || 0x5D4037, -0.1, 1.55, 0));
+    g.add(box(0.12, 0.15, 0.12, spec.hatColor || 0x5D4037, 0.12, 1.55, -0.05));
+  } else if (spec.type === 'player') {
+    // Simple hair
+    g.add(box(0.38, 0.1, 0.38, 0x5D4037, 0, 1.53, 0));
+  }
+
+  g.userData = spec;
+  return g;
+}
+
+function createPlayer() {
+  playerGroup = createVoxelCharacter({
+    skinColor: 0xf5d0b8,
+    bodyColor: 0x4488cc,
+    type: 'player'
+  });
+  playerGroup.position.set(0, 0, 6);
+  scene.add(playerGroup);
+  player = playerGroup;
+  gameState.playerPos = {x: 0, z: 6};
+}
+
+function spawnNPCs() {
+  npcs = [];
+  Object.entries(MISSIONS).forEach(([districtId, mission]) => {
+    mission.npcs.forEach(npcData => {
+      const mesh = createVoxelCharacter(npcData);
+      mesh.position.set(npcData.pos.x, 0, npcData.pos.z);
+      scene.add(mesh);
+      // NPC name label
+      const label = createLabel(npcData.name);
+      label.position.set(0, 2, 0);
+      mesh.add(label);
+      npcs.push({
+        id: npcData.id,
+        name: npcData.name,
+        tag: npcData.tag,
+        district: districtId,
+        mesh: mesh,
+        dialogs: npcData.dialogs,
+        dialogIndex: 0,
+        completed: false,
+        skinColor: npcData.skinColor
+      });
+    });
+  });
+}
+
+function createLabel(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 24;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, 128, 24);
+  ctx.fillStyle = '#FFD700';
+  ctx.font = 'bold 10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 64, 16);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true}));
+  sprite.scale.set(1.5, 0.3, 1);
+  return sprite;
+}
+
+// ===== PARTICLES =====
+let districtParticles = [];
+
+function createDistrictParticles() {
+  districtParticles.forEach(p => scene.remove(p));
+  districtParticles = [];
+
+  const districts = [
+    {name:'finkvarteren', cx:-11, cz:-11, colors:[0xFFD700, 0xf5f0e8, 0x1a237e]},
+    {name:'slangstaden', cx:11, cz:-11, colors:[0x39ff14, 0xff1493, 0x9b59b6]},
+    {name:'dialektdalen', cx:-11, cz:11, colors:[0x8B4513, 0xcc2200, 0x2E7D32]},
+    {name:'kontorskuben', cx:11, cz:11, colors:[0x607d8b, 0x81D4FA, 0xb0bec5]},
+    {name:'hemma', cx:0, cz:0, colors:[0xFFB74D, 0xFFF176, 0xd84315]}
+  ];
+
+  districts.forEach(d => {
+    const count = 20;
+    const geo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+    for (let i = 0; i < count; i++) {
+      const color = d.colors[i % d.colors.length];
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.4}));
+      m.position.set(
+        d.cx + (Math.random() - 0.5) * 16,
+        0.5 + Math.random() * 4,
+        d.cz + (Math.random() - 0.5) * 16
+      );
+      m.userData.floatOffset = Math.random() * Math.PI * 2;
+      m.userData.floatSpeed = 0.3 + Math.random() * 0.5;
+      m.userData.baseY = m.position.y;
+      scene.add(m);
+      districtParticles.push(m);
+    }
+  });
+}
+
+// ===== PLAYER MOVEMENT =====
+const MOVE_SPEED = 5;
+const isoForward = new THREE.Vector3(-1, 0, -1).normalize();
+const isoRight = new THREE.Vector3(1, 0, -1).normalize();
+
+function updatePlayer(delta) {
+  if (gameState.inDialog || gameState.paused || gameState.phase !== 'playing') return;
+
+  let moveX = 0, moveZ = 0;
+  const k = gameState.keys;
+
+  let forward = 0, right = 0;
+  if (k['KeyW'] || k['ArrowUp']) forward += 1;
+  if (k['KeyS'] || k['ArrowDown']) forward -= 1;
+  if (k['KeyA'] || k['ArrowLeft']) right -= 1;
+  if (k['KeyD'] || k['ArrowRight']) right += 1;
+
+  if (forward !== 0 || right !== 0) {
+    moveX = (isoForward.x * forward + isoRight.x * right);
+    moveZ = (isoForward.z * forward + isoRight.z * right);
+    const len = Math.sqrt(moveX * moveX + moveZ * moveZ);
+    if (len > 0) { moveX /= len; moveZ /= len; }
+  }
+
+  // Mobile controls
+  if (mobileDir.up) { moveX += isoForward.x; moveZ += isoForward.z; }
+  if (mobileDir.down) { moveX -= isoForward.x; moveZ -= isoForward.z; }
+  if (mobileDir.left) { moveX -= isoRight.x; moveZ -= isoRight.z; }
+  if (mobileDir.right) { moveX += isoRight.x; moveZ += isoRight.z; }
+
+  if (moveX !== 0 || moveZ !== 0) {
+    const len = Math.sqrt(moveX * moveX + moveZ * moveZ);
+    if (len > 0) { moveX /= len; moveZ /= len; }
+
+    const newX = player.position.x + moveX * MOVE_SPEED * delta;
+    const newZ = player.position.z + moveZ * MOVE_SPEED * delta;
+
+    // Bounds check
+    if (newX < -HALF + 1 || newX > HALF - 1 || newZ < -HALF + 1 || newZ > HALF - 1) return;
+
+    // Wall-sliding collision — try diagonal, then each axis independently
+    const checkX = Math.round(newX);
+    const checkZ = Math.round(newZ);
+    const curRX = Math.round(player.position.x);
+    const curRZ = Math.round(player.position.z);
+    const canBoth = walkable[checkX + ',' + checkZ] !== false;
+    const canX = walkable[checkX + ',' + curRZ] !== false;
+    const canZ = walkable[curRX + ',' + checkZ] !== false;
+    let moved = false;
+    if (canBoth) {
+      player.position.x = newX; player.position.z = newZ;
+      gameState.playerPos.x = newX; gameState.playerPos.z = newZ;
+      moved = true;
+    } else if (canX) {
+      player.position.x = newX; gameState.playerPos.x = newX;
+      moved = true;
+    } else if (canZ) {
+      player.position.z = newZ; gameState.playerPos.z = newZ;
+      moved = true;
+    }
+    if (moved) {
+      // Rotate player to face movement direction
+      player.rotation.y = Math.atan2(moveX, moveZ);
+
+      // Bob animation
+      player.position.y = Math.abs(Math.sin(Date.now() * 0.01)) * 0.08;
+
+      // Step sounds
+      gameState.stepTimer += delta;
+      if (gameState.stepTimer > 0.35) {
+        gameState.stepTimer = 0;
+        playStepSound();
+      }
+    }
+  } else {
+    player.position.y = 0;
+  }
+
+  // Update camera to follow player
+  camera.position.x = player.position.x + 18;
+  camera.position.y = 16;
+  camera.position.z = player.position.z + 18;
+  camera.lookAt(player.position.x, 0, player.position.z);
+
+  // Check district
+  const district = getDistrict(Math.round(player.position.x), Math.round(player.position.z));
+  if (district !== gameState.currentDistrict && district !== 'road') {
+    if (gameState.currentDistrict !== district) {
+      gameState.lastDistrict = gameState.currentDistrict;
+      gameState.currentDistrict = district;
+      onDistrictEnter(district);
+    }
+  } else if (district === 'road') {
+    gameState.currentDistrict = 'road';
+    document.getElementById('district-name').classList.remove('visible');
+    document.getElementById('mission-hint').classList.remove('visible');
+  }
+
+  // Check NPC proximity
+  checkNPCProximity();
+}
+
+let nearbyNPC = null;
+
+function checkNPCProximity() {
+  nearbyNPC = null;
+  const prompt = document.getElementById('interaction-prompt');
+  for (const npc of npcs) {
+    const dx = player.position.x - npc.mesh.position.x;
+    const dz = player.position.z - npc.mesh.position.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist < 2.5 && !npc.completed) {
+      nearbyNPC = npc;
+      prompt.classList.add('visible');
+      return;
+    }
+  }
+  prompt.classList.remove('visible');
+}
+
+// ===== DISTRICT TRANSITIONS =====
+function onDistrictEnter(district) {
+  const names = {
+    finkvarteren: 'FINKVARTEREN',
+    slangstaden: 'SLANGSTADEN',
+    dialektdalen: 'DIALEKTDALEN',
+    kontorskuben: 'KONTORSKUBEN',
+    hemma: 'HEMMA-HÖRNET'
+  };
+  const subtitles = {
+    finkvarteren: 'Där man talar med stil',
+    slangstaden: 'Där språket lever fritt',
+    dialektdalen: 'Där traditionen bor',
+    kontorskuben: 'Där man synkar och bollar',
+    hemma: 'Där alla lekter möts'
+  };
+
+  const nameEl = document.getElementById('district-name');
+  nameEl.textContent = names[district] || district;
+  nameEl.classList.add('visible');
+
+  const hintEl = document.getElementById('mission-hint');
+  const mission = MISSIONS[district];
+  if (mission && !gameState.completedMissions[district]) {
+    hintEl.textContent = mission.hint;
+    hintEl.classList.add('visible');
+  } else {
+    hintEl.classList.remove('visible');
+  }
+
+  // Subtle fade-out after delay
+  if (gameState.districtNameTimeout) clearTimeout(gameState.districtNameTimeout);
+  gameState.districtNameTimeout = setTimeout(() => {
+    nameEl.classList.remove('visible');
+    hintEl.classList.remove('visible');
+  }, 3000);
+
+  startBGM(district);
+}
+
+function showDistrictTransition(name, sub) {
+  const el = document.getElementById('district-transition');
+  document.getElementById('transition-text').textContent = 'VÄLKOMMEN TILL';
+  document.getElementById('transition-sub').textContent = name;
+  el.classList.remove('hidden');
+  requestAnimationFrame(() => el.classList.add('visible'));
+  setTimeout(() => {
+    el.classList.remove('visible');
+    setTimeout(() => el.classList.add('hidden'), 400);
+  }, 1500);
+}
+
+// ===== DEATH SCREEN =====
+const DEATH_MESSAGES = [
+  { text:'KOMMUNIKATIONS\u200BSAMMANBROTT', sub:'Dina ord nådde fram — men till fel dimension.' },
+  { text:'KODVÄXLINGS\u200BFEL', sub:'Error 404: Rätt register hittades ej.' },
+  { text:'DU BLEV MISSFÖRSTÅDD', sub:'Alla hörde dig. Ingen förstod dig.' },
+  { text:'SPRÅKKROCK', sub:'Två lekter kolliderade. Inga överlevande.' },
+  { text:'FEL REGISTER', sub:'Du tog formellt till en fest och slang till en begravning.' },
+  { text:'SOCIOLINGVISTISK KOLLAPS', sub:'Din Saussure vänder sig i graven.' },
+  { text:'PRAGMATISKT HAVERI', sub:'Du sa rätt sak, på rätt plats, till fel person, i fel lekt.' },
+  { text:'IDIOLEKT ÖVERHETTAD', sub:'Ditt personliga språk behöver en omstart.' },
+  { text:'DIALEKTALT UNDANTAGSFEL', sub:'Du försökte använda dialekt utanför sitt naturliga habitat.' },
+  { text:'REGISTER\u200BKOLLISION', sub:'Jobbspråk och slang kan inte vara på samma plats samtidigt.' },
+  { text:'DU FÖRLORADE TRÅDEN', sub:'...och alla i rummet märkte det.' },
+  { text:'KRONOLEKTISK PARADOX', sub:'Du lät som din farfar och din lillasyster — samtidigt.' }
+];
+
+let deathDistrict = null;
+
+function showDeathScreen(district) {
+  deathDistrict = district;
+  const msg = DEATH_MESSAGES[Math.floor(Math.random() * DEATH_MESSAGES.length)];
+  const el = document.getElementById('death-screen');
+  el.querySelector('.death-text').textContent = msg.text;
+  el.querySelector('.death-sub').textContent = msg.sub;
+
+  // Reset animations by re-cloning inner elements
+  const bg = el.querySelector('.death-bg');
+  const txt = el.querySelector('.death-text');
+  const sub = el.querySelector('.death-sub');
+  const btn = el.querySelector('.death-retry');
+  [bg, txt, sub, btn].forEach(e => { e.style.animation = 'none'; e.offsetHeight; e.style.animation = ''; });
+
+  el.classList.add('active');
+
+  // Play death sound — deep dramatic descending tone
+  playNote(220, 0.6, 'sawtooth', 0.08, 0);
+  playNote(165, 0.8, 'sawtooth', 0.06, 0.3);
+  playNote(110, 1.2, 'sawtooth', 0.05, 0.7);
+  stopBGM();
+}
+
+function dismissDeathScreen() {
+  const el = document.getElementById('death-screen');
+  el.classList.remove('active');
+
+  // Reset mission and hearts
+  if (deathDistrict) resetMission(deathDistrict);
+  gameState.hearts = 5;
+  gameState.inDialog = false;
+  gameState.currentNPC = null;
+  updateHUD();
+
+  // Close any lingering dialog
+  document.getElementById('dialog-box').classList.add('hidden');
+  document.getElementById('dialog-response').classList.add('hidden');
+
+  // Restart district music
+  startBGM(gameState.currentDistrict);
+
+  playNote(440, 0.1, 'square', 0.06);
+  playNote(660, 0.15, 'square', 0.06, 0.1);
+}
+
+// ===== DIALOG SYSTEM =====
+let blipInterval = null;
+
+function openDialog(npc) {
+  if (gameState.inDialog || npc.completed) return;
+  initAudio();
+  gameState.inDialog = true;
+  gameState.currentNPC = npc;
+
+  const dialog = npc.dialogs[npc.dialogIndex];
+  if (!dialog) { npc.completed = true; gameState.inDialog = false; return; }
+
+  playInteractSound();
+
+  // Draw NPC portrait
+  drawPortrait(npc);
+
+  // Set dialog content
+  document.getElementById('npc-name').textContent = npc.name;
+  document.getElementById('npc-lekt-tag').textContent = npc.tag;
+
+  // Typewriter effect for text
+  const textEl = document.getElementById('dialog-text');
+  textEl.textContent = '';
+  typewriterText(dialog.text, textEl);
+
+  // Build options
+  const optionsEl = document.getElementById('dialog-options');
+  optionsEl.innerHTML = '';
+  dialog.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'dialog-option';
+    btn.innerHTML = opt.text + '<span class="lekt-indicator">' + LEKT_NAMES[opt.lekt] + '</span>';
+    btn.style.borderLeftColor = '#' + LEKT_COLORS[opt.lekt].toString(16).padStart(6, '0');
+    btn.style.borderLeftWidth = '6px';
+    btn.onclick = () => selectDialogOption(i);
+    optionsEl.appendChild(btn);
+  });
+
+  document.getElementById('dialog-box').classList.remove('hidden');
+}
+
+function typewriterText(text, el) {
+  let i = 0;
+  const speed = 25;
+  if (blipInterval) clearInterval(blipInterval);
+  blipInterval = setInterval(() => {
+    if (i < text.length) {
+      el.textContent += text[i];
+      if (i % 3 === 0) {
+        const pitch = gameState.currentNPC ?
+          [800, 1000, 600, 700, 500][[0,1,2,3,4].indexOf(
+            MISSIONS[gameState.currentNPC.district]?.npcs?.find(n=>n.id===gameState.currentNPC.id) ? 0 : 0
+          )] || 700 : 700;
+        playBlipSound(pitch);
+      }
+      i++;
+    } else {
+      clearInterval(blipInterval);
+      blipInterval = null;
+    }
+  }, speed);
+}
+
+function drawPortrait(npc) {
+  const canvas = document.getElementById('npc-portrait');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, 48, 48);
+  // Background
+  ctx.fillStyle = '#222';
+  ctx.fillRect(0, 0, 48, 48);
+  // Face
+  const skinHex = '#' + (npc.skinColor || 0xf5d0b8).toString(16).padStart(6, '0');
+  ctx.fillStyle = skinHex;
+  ctx.fillRect(14, 12, 20, 20);
+  // Eyes
+  ctx.fillStyle = '#222';
+  ctx.fillRect(18, 18, 4, 4);
+  ctx.fillRect(26, 18, 4, 4);
+  // Mouth
+  ctx.fillRect(20, 26, 8, 2);
+  // Hat/accessory based on type
+  const bodyHex = '#' + (npc.mesh?.userData?.bodyColor || 0x4488cc).toString(16).padStart(6, '0');
+  ctx.fillStyle = bodyHex;
+  ctx.fillRect(12, 34, 24, 14);
+  // Border
+  ctx.strokeStyle = '#FFD700';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 46, 46);
+}
+
+function selectDialogOption(index) {
+  const npc = gameState.currentNPC;
+  const dialog = npc.dialogs[npc.dialogIndex];
+  const option = dialog.options[index];
+
+  // Close dialog box
+  document.getElementById('dialog-box').classList.add('hidden');
+  if (blipInterval) { clearInterval(blipInterval); blipInterval = null; }
+
+  const responseEl = document.getElementById('dialog-response');
+  const responseText = document.getElementById('response-text');
+  const continueBtn = document.getElementById('response-continue');
+
+  if (option.correct) {
+    // Correct answer!
+    playCorrectSound();
+    responseEl.className = 'correct';
+    responseText.textContent = dialog.correctResp;
+    continueBtn.style.borderColor = '#4CAF50';
+    continueBtn.style.color = '#4CAF50';
+
+    // Award points
+    const points = 15;
+    gameState.score += points;
+    updateHUD();
+
+    // Advance dialog
+    npc.dialogIndex++;
+    if (npc.dialogIndex >= npc.dialogs.length) {
+      npc.completed = true;
+      checkMissionCompletion(npc.district);
+    }
+
+    // Floating +points
+    showFloatingText('+' + points, '#4CAF50');
+  } else {
+    // Wrong answer!
+    playWrongSound();
+    responseEl.className = 'wrong';
+    const wrongIndex = dialog.options.filter(o => !o.correct).indexOf(option);
+    responseText.textContent = dialog.wrongResps[wrongIndex] || dialog.wrongResps[0] || 'Va?! Vad menar du?!';
+    continueBtn.style.borderColor = '#f44336';
+    continueBtn.style.color = '#f44336';
+
+    // Lose heart
+    gameState.hearts = Math.max(0, gameState.hearts - 1);
+    updateHUD();
+
+    if (gameState.hearts <= 0) {
+      // Dark Souls-style death screen instead of inline text
+      setTimeout(() => {
+        responseEl.classList.add('hidden');
+        showDeathScreen(npc.district);
+      }, 800);
+      showFloatingText('−1 ❤️', '#f44336');
+      return; // Don't show the normal response box
+    }
+
+    showFloatingText('−1 ❤️', '#f44336');
+  }
+
+  responseEl.classList.remove('hidden');
+}
+
+function closeResponse() {
+  document.getElementById('dialog-response').classList.add('hidden');
+  gameState.inDialog = false;
+  gameState.currentNPC = null;
+}
+
+function resetMission(district) {
+  gameState.missionProgress[district] = 0;
+  gameState.hearts = 5;
+  npcs.filter(n => n.district === district).forEach(n => {
+    n.dialogIndex = 0;
+    n.completed = false;
+  });
+}
+
+function checkMissionCompletion(district) {
+  const missionNPCs = npcs.filter(n => n.district === district);
+  const allDone = missionNPCs.every(n => n.completed);
+
+  if (allDone && !gameState.completedMissions[district]) {
+    gameState.completedMissions[district] = true;
+    const mission = MISSIONS[district];
+
+    // Unlock lektopedia terms
+    if (mission.unlocks) {
+      mission.unlocks.forEach(term => {
+        if (!gameState.unlockedTerms.includes(term)) {
+          gameState.unlockedTerms.push(term);
+          showFloatingText('📖 Ny term upplåst!', '#FFD700');
+        }
+      });
+    }
+
+    // Bonus points
+    gameState.score += 20;
+    updateHUD();
+
+    // Check if all missions done
+    const allMissions = Object.keys(MISSIONS);
+    const allComplete = allMissions.every(d => gameState.completedMissions[d]);
+    if (allComplete) {
+      setTimeout(() => showEndScreen(), 1500);
+    } else {
+      showFloatingText('✓ ' + (mission.name || district) + ' klar!', '#FFD700');
+    }
+  }
+}
+
+// ===== LEKT SWITCHER =====
+function switchLekt(index) {
+  initAudio();
+  gameState.currentLekt = index;
+
+  // Update UI
+  document.querySelectorAll('.lekt-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', i === index);
+  });
+
+  // Play click sound
+  playClickSound(index);
+
+  // Change player tint
+  const tintColors = [0xFFD700, 0x39ff14, 0x8B6914, 0x607d8b, 0xFFB74D];
+  if (player) {
+    player.children.forEach(child => {
+      if (child.isMesh && child.material && child !== player.children[5] && child !== player.children[6] && child !== player.children[7]) {
+        // Don't change head/eyes
+      }
+    });
+    // Change body color slightly
+    const bodyMesh = player.children[2]; // body
+    if (bodyMesh && bodyMesh.material) {
+      bodyMesh.material.color.setHex(tintColors[index]);
+    }
+  }
+
+  // Show floating word particles
+  const words = LEKT_WORDS[index];
+  words.forEach((word, i) => {
+    setTimeout(() => {
+      spawnWordParticle(word, LEKT_COLORS[index]);
+    }, i * 200);
+  });
+}
+
+function spawnWordParticle(word, color) {
+  const el = document.createElement('div');
+  el.className = 'word-particle';
+  el.textContent = word;
+  el.style.color = '#' + color.toString(16).padStart(6, '0');
+  el.style.left = (window.innerWidth / 2 + (Math.random() - 0.5) * 200) + 'px';
+  el.style.top = (window.innerHeight - 150) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+
+// ===== HUD =====
+function updateHUD() {
+  // Hearts
+  const heartsEl = document.getElementById('hearts');
+  heartsEl.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const h = document.createElement('span');
+    h.className = 'heart' + (i >= gameState.hearts ? ' lost' : '');
+    h.textContent = '❤️';
+    heartsEl.appendChild(h);
+  }
+  // Score
+  document.getElementById('score').textContent = 'POÄNG: ' + gameState.score;
+}
+
+function showFloatingText(text, color) {
+  const el = document.createElement('div');
+  el.className = 'word-particle';
+  el.textContent = text;
+  el.style.color = color;
+  el.style.fontSize = '12px';
+  el.style.left = (window.innerWidth / 2 - 60) + 'px';
+  el.style.top = (window.innerHeight / 2 - 50) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1500);
+}
+
+// ===== PAUSE MENU & LEKTOPEDIA =====
+function togglePause() {
+  if (gameState.phase !== 'playing') return;
+  if (gameState.inDialog) return;
+  gameState.paused = !gameState.paused;
+  document.getElementById('pause-menu').classList.toggle('hidden', !gameState.paused);
+}
+
+function resumeGame() {
+  gameState.paused = false;
+  document.getElementById('pause-menu').classList.add('hidden');
+  document.getElementById('lektopedia').classList.add('hidden');
+}
+
+function showLektopedia() {
+  const el = document.getElementById('lektopedia');
+  el.innerHTML = '<h3>LEKTOPEDIA</h3>';
+
+  LEKTOPEDIA.forEach(entry => {
+    const unlocked = gameState.unlockedTerms.includes(entry.id);
+    const div = document.createElement('div');
+    div.className = 'lektopedia-entry' + (unlocked ? '' : ' locked');
+    div.innerHTML = '<div class="term">' + (unlocked ? entry.term : '???') + '</div>' +
+      '<div class="definition">' + (unlocked ? entry.def : 'Slutför uppdrag för att låsa upp!') + '</div>';
+    el.appendChild(div);
+  });
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'lektopedia-close';
+  closeBtn.textContent = 'STÄNG';
+  closeBtn.onclick = () => el.classList.add('hidden');
+  el.appendChild(closeBtn);
+
+  el.classList.remove('hidden');
+}
+
+function quitToTitle() {
+  gameState.phase = 'title';
+  gameState.paused = false;
+  document.getElementById('pause-menu').classList.add('hidden');
+  document.getElementById('end-screen').classList.add('hidden');
+  document.getElementById('game-hud').classList.add('hidden');
+  document.getElementById('lekt-switcher').classList.add('hidden');
+  document.getElementById('district-name').classList.remove('visible');
+  document.getElementById('mission-hint').classList.remove('visible');
+  document.getElementById('title-screen').classList.remove('hidden');
+  stopBGM();
+}
+
+// ===== END SCREEN =====
+function showEndScreen() {
+  gameState.phase = 'ending';
+  stopBGM();
+
+  // Play victory jingle
+  playNote(523, 0.2, 'square', 0.08, 0);
+  playNote(659, 0.2, 'square', 0.08, 0.2);
+  playNote(784, 0.2, 'square', 0.08, 0.4);
+  playNote(1047, 0.4, 'square', 0.1, 0.6);
+
+  document.getElementById('game-hud').classList.add('hidden');
+  document.getElementById('lekt-switcher').classList.add('hidden');
+  document.getElementById('district-name').classList.remove('visible');
+  document.getElementById('mission-hint').classList.remove('visible');
+
+  const endEl = document.getElementById('end-screen');
+  endEl.querySelector('.final-score').textContent = 'Dina poäng: ' + gameState.score;
+  document.getElementById('unlocked-count').textContent =
+    'Upplåsta Lektopedia-termer: ' + gameState.unlockedTerms.length + ' / ' + LEKTOPEDIA.length;
+  endEl.querySelector('.final-score').innerHTML +=
+    '<br><span style="font-size:10px;color:#aaa">Du är nu en certifierad kodväxlare!</span>';
+  endEl.classList.remove('hidden');
+}
+
+// ===== TITLE SCREEN =====
+function showInfo() {
+  document.getElementById('info-screen').classList.remove('hidden');
+}
+function hideInfo() {
+  document.getElementById('info-screen').classList.add('hidden');
+}
+
+// ===== GAME START =====
+function startGame() {
+  initAudio();
+  playNote(523, 0.1, 'square', 0.08);
+  playNote(784, 0.15, 'square', 0.08, 0.1);
+
+  // Reset state
+  gameState.phase = 'playing';
+  gameState.hearts = 5;
+  gameState.score = 0;
+  gameState.currentLekt = 0;
+  gameState.currentDistrict = 'road';
+  gameState.lastDistrict = '';
+  gameState.completedMissions = {};
+  gameState.missionProgress = { finkvarteren:0, slangstaden:0, dialektdalen:0, kontorskuben:0, hemma:0 };
+  gameState.unlockedTerms = [];
+  gameState.inDialog = false;
+  gameState.paused = false;
+
+  // Clear old world
+  if (worldGroup) {
+    scene.remove(worldGroup);
+  }
+  npcs.forEach(n => scene.remove(n.mesh));
+  npcs = [];
+  districtParticles.forEach(p => scene.remove(p));
+  districtParticles = [];
+  if (player) scene.remove(player);
+
+  // Reset walkability
+  walkable = {};
+
+  // Build fresh world
+  buildWorld();
+  createPlayer();
+  spawnNPCs();
+  createDistrictParticles();
+
+  // UI
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('game-hud').classList.remove('hidden');
+  document.getElementById('lekt-switcher').classList.remove('hidden');
+  updateHUD();
+  switchLekt(0);
+
+  startBGM('hemma');
+}
+
+// ===== INPUT HANDLING =====
+let mobileDir = {up:false, down:false, left:false, right:false};
+
+document.addEventListener('keydown', e => {
+  gameState.keys[e.code] = true;
+
+  if (e.code === 'Escape') {
+    if (gameState.inDialog) {
+      // Close dialog
+      document.getElementById('dialog-box').classList.add('hidden');
+      document.getElementById('dialog-response').classList.add('hidden');
+      if (blipInterval) { clearInterval(blipInterval); blipInterval = null; }
+      gameState.inDialog = false;
+      gameState.currentNPC = null;
+    } else {
+      togglePause();
+    }
+  }
+
+  if (e.code === 'KeyE' && nearbyNPC && !gameState.inDialog && !gameState.paused) {
+    openDialog(nearbyNPC);
+  }
+
+  // Lekt switching with number keys
+  if (e.code >= 'Digit1' && e.code <= 'Digit5' && gameState.phase === 'playing') {
+    switchLekt(parseInt(e.code.charAt(5)) - 1);
+  }
+});
+
+document.addEventListener('keyup', e => {
+  gameState.keys[e.code] = false;
+});
+
+// Mobile controls
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+  const dir = btn.dataset.dir;
+  btn.addEventListener('touchstart', e => { e.preventDefault(); mobileDir[dir] = true; });
+  btn.addEventListener('touchend', e => { e.preventDefault(); mobileDir[dir] = false; });
+  btn.addEventListener('mousedown', e => { mobileDir[dir] = true; });
+  btn.addEventListener('mouseup', e => { mobileDir[dir] = false; });
+});
+
+// Click on NPCs
+document.addEventListener('click', e => {
+  if (gameState.phase !== 'playing' || gameState.paused || gameState.inDialog) return;
+  // Only handle clicks on the canvas (not UI)
+  if (e.target.tagName !== 'CANVAS' && e.target !== renderer.domElement) return;
+  if (nearbyNPC) {
+    openDialog(nearbyNPC);
+  }
+});
+
+// ===== ANIMATION LOOP =====
+let animTime = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = Math.min(clock.getDelta(), 0.05);
+  animTime += delta;
+
+  if (gameState.phase === 'title') {
+    // Rotate title town
+    if (titleTown) {
+      titleTown.rotation.y += delta * 0.3;
+    }
+    renderer.render(titleScene, titleCamera);
+    return;
+  }
+
+  if (gameState.phase === 'ending') {
+    // Slow rotate camera for ending
+    const t = animTime * 0.2;
+    camera.position.x = player.position.x + Math.cos(t) * 25;
+    camera.position.z = player.position.z + Math.sin(t) * 25;
+    camera.position.y = 20;
+    camera.lookAt(player.position.x, 0, player.position.z);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Update player movement
+  updatePlayer(delta);
+
+  // Animate water
+  worldGroup?.children?.forEach(child => {
+    if (child.userData?.isWater) {
+      child.position.y = child.userData.baseY + Math.sin(animTime * 2 + child.position.x + child.position.z) * 0.06;
+    }
+  });
+
+  // Animate particles
+  districtParticles.forEach(p => {
+    p.position.y = p.userData.baseY + Math.sin(animTime * p.userData.floatSpeed + p.userData.floatOffset) * 0.5;
+    p.rotation.y += delta * 0.5;
+  });
+
+  // Animate NPCs (idle bob + face player)
+  npcs.forEach(npc => {
+    if (!npc.completed) {
+      npc.mesh.position.y = Math.sin(animTime * 1.5 + npc.mesh.position.x) * 0.04;
+      // Face player
+      if (player) {
+        const dx = player.position.x - npc.mesh.position.x;
+        const dz = player.position.z - npc.mesh.position.z;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist < 5) {
+          npc.mesh.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+    } else {
+      // Completed NPCs have a checkmark effect (slight green tint, no bob)
+      npc.mesh.position.y = 0;
+    }
+  });
+
+  renderer.render(scene, camera);
+}
+
+// ===== INIT =====
+function init() {
+  initThreeJS();
+  animate();
+}
+
+init();
+</script>
+</body>
+</html>
